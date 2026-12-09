@@ -403,12 +403,19 @@
             <option value="weekly">週間</option>
           </select>
         </div>
-        <div class="setting-row" data-search="概要パネル 進捗 クォータ overview progress">
+        <div class="setting-row" data-search="概要パネル タスク進捗 overview progress">
           <div class="row-text">
-            <div class="row-title">概要パネルに進捗・クォータを表示</div>
-            <div class="row-desc">右側の概要パネル下部にタスク進捗とクォータを表示します</div>
+            <div class="row-title">概要パネルにタスク進捗を表示</div>
+            <div class="row-desc">右側の概要パネル下部にタスク進捗・実行状態を表示します</div>
           </div>
-          <label class="switch"><input type="checkbox" id="showOverviewWidgets"><span class="switch-track"></span></label>
+          <label class="switch"><input type="checkbox" id="showOverviewProgress"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="概要パネル クォータ overview quota">
+          <div class="row-text">
+            <div class="row-title">概要パネルにクォータを表示</div>
+            <div class="row-desc">右側の概要パネル下部に残りクォータを表示します</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="showOverviewQuota"><span class="switch-track"></span></label>
         </div>
         <div class="setting-row" data-search="右上 クイック概要 ボタン titlebar">
           <div class="row-text">
@@ -451,24 +458,17 @@
           </div>
           <label class="switch"><input type="checkbox" id="autoCollapseMcp"><span class="switch-track"></span></label>
         </div>
-        <div class="setting-row" data-search="タブタイトル 未読バッジ unread badge">
-          <div class="row-text">
-            <div class="row-title">タブタイトル未読バッジ</div>
-            <div class="row-desc">別タブ閲覧中に応答が完了すると (N) を表示します</div>
-          </div>
-          <label class="switch"><input type="checkbox" id="unreadTitleBadge"><span class="switch-track"></span></label>
-        </div>
         <div class="setting-row" data-search="完了 デスクトップ通知 notification">
           <div class="row-text">
             <div class="row-title">完了時デスクトップ通知</div>
-            <div class="row-desc">バックグラウンドタブで応答が完了したときに通知します</div>
+            <div class="row-desc">別タブ閲覧中やウィンドウが非フォーカスのときに応答が完了したら通知します</div>
           </div>
           <label class="switch"><input type="checkbox" id="desktopNotification"><span class="switch-track"></span></label>
         </div>
         <div class="setting-row" data-search="応答 停滞 検出 無応答 stall">
           <div class="row-text">
             <div class="row-title">応答の停滞を検出</div>
-            <div class="row-desc">実行中に 90 秒進展がないと概要パネルに表示します（デスクトップ通知がオンなら、別タブ閲覧中は通知も出します）</div>
+            <div class="row-desc">実行中に 90 秒進展がないと概要パネルに表示します（デスクトップ通知がオンなら、非表示・非フォーカス時は通知も出します）</div>
           </div>
           <label class="switch"><input type="checkbox" id="stallDetection"><span class="switch-track"></span></label>
         </div>

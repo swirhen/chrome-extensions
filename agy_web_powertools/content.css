@@ -892,6 +892,15 @@ html[data-agy-web-code-font="1"] :is(code, pre, kbd, samp) {
   color: #f87171;
   border-color: rgba(248, 113, 113, 0.35);
 }
+#agy-web-quick-popover .agy-qp-footer {
+  padding: 8px 14px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--border, #3f3f46) 70%, transparent);
+  flex-shrink: 0;
+  display: flex;
+}
+#agy-web-quick-popover .agy-qp-export-md-btn {
+  width: 100%;
+}
 /* クォータタブ内でも .agy-q-* スタイルを共有 */
 #agy-web-quick-popover .agy-q-head {
   display: flex; align-items: center; justify-content: space-between;

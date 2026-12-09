@@ -383,6 +383,17 @@
       }
       return { isRunning: false, phase: 'stopped', phaseDetail: '' };
     }
+    if (isTurnEndedNaturally(slice)) {
+      return { isRunning: false, phase: 'complete', phaseDetail: '' };
+    }
+    if (slice.some((st) => !isUserInputStep(st))) {
+      const lastStep = slice[slice.length - 1];
+      const st = String(lastStep?.status ?? '').toUpperCase();
+      if (st.includes('CANCEL') || st.includes('ERROR') || st.includes('FAIL')) {
+        return { isRunning: false, phase: 'stopped', phaseDetail: '' };
+      }
+      return { isRunning: false, phase: 'complete', phaseDetail: '' };
+    }
     return { isRunning: false, phase: 'idle', phaseDetail: '' };
   }
 
@@ -462,7 +473,7 @@
     }
 
     const phaseInfo = resolveProgressPhase(s, slice, taskSteps, activeTool);
-    if (!taskSteps && toolCalls.length === 0 && !phaseInfo.isRunning) return null;
+    if (!taskSteps && toolCalls.length === 0 && !phaseInfo.isRunning && phaseInfo.phase === 'idle') return null;
 
     return {
       steps: taskSteps || [],

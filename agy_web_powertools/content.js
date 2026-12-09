@@ -67,8 +67,6 @@
   let isApplyingI18n = false;
   let rafScheduled = false;
   let wasRunning = false;
-  let unreadCount = 0;
-  let baseTitle = document.title;
   let latestTelemetry = null;
   let activePopoverType = null;
   let quotaRefreshState = { spinning: false, note: '' };
@@ -351,17 +349,30 @@
     return activityAt ? Math.floor((Date.now() - activityAt) / 1000) : 0;
   }
 
+  function safeSendMessage(msg) {
+    if (!chrome?.runtime?.id) return Promise.resolve(null);
+    try {
+      return Promise.resolve(chrome.runtime.sendMessage(msg)).catch(() => null);
+    } catch {
+      return Promise.resolve(null);
+    }
+  }
+
+  function isWindowBackground() {
+    return document.hidden || !document.hasFocus();
+  }
+
   function checkStallNotification() {
     if (!isStalled()) return;
     const activityAt = Number(latestTelemetry?.progress?.lastActivityAt) || 0;
     if (stallNotifiedFor === activityAt) return;
     stallNotifiedFor = activityAt;
-    if (settings.desktopNotification && document.hidden) {
-      chrome.runtime.sendMessage({
+    if (settings.desktopNotification && isWindowBackground()) {
+      void safeSendMessage({
         type: 'notify_stall',
-        title: cleanTitle(baseTitle),
+        title: cleanTitle(document.title),
         seconds: stalledSeconds()
-      }).catch(() => {});
+      });
     }
   }
 
@@ -382,20 +393,12 @@
       localRunEndedAt = Date.now();
     }
     if (wasRunning && !running && settings.enabled) {
-      if (document.hidden) {
-        if (settings.unreadTitleBadge) {
-          unreadCount += 1;
-          if (window.top === window) {
-            updateTitleBadge();
-          } else {
-            chrome.runtime.sendMessage({ type: 'set_unread_badge', count: unreadCount }).catch(() => {});
-          }
-        }
+      if (isWindowBackground()) {
         if (settings.desktopNotification) {
-          chrome.runtime.sendMessage({
+          void safeSendMessage({
             type: 'notify_complete',
-            title: cleanTitle(baseTitle)
-          }).catch(() => {});
+            title: cleanTitle(document.title)
+          });
         }
       }
     }
@@ -404,17 +407,6 @@
 
   function cleanTitle(t) {
     return (t || 'Antigravity Web').replace(/^\(\d+\)\s+/, '');
-  }
-
-  function updateTitleBadge() {
-    const clean = cleanTitle(document.title);
-    baseTitle = clean;
-    if (unreadCount > 0 && settings.enabled && settings.unreadTitleBadge) {
-      const prefixed = `(${unreadCount}) ${clean}`;
-      if (document.title !== prefixed) document.title = prefixed;
-    } else if (document.title !== clean) {
-      document.title = clean;
-    }
   }
 
   function scheduleScan() {
@@ -495,24 +487,8 @@
     }
   }, true);
 
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && unreadCount > 0) {
-      unreadCount = 0;
-      if (window.top === window) {
-        updateTitleBadge();
-      } else {
-        chrome.runtime.sendMessage({ type: 'set_unread_badge', count: 0 }).catch(() => {});
-      }
-    }
-  });
-
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message) return false;
-    if (message.type === 'apply_unread_badge' && window.top === window) {
-      unreadCount = Number(message.count) || 0;
-      updateTitleBadge();
-      return false;
-    }
     if (message.type === 'export_markdown') {
       if (IS_WRAPPER_TOP) return false;
       const res = exportCurrentConversationMarkdown();
@@ -927,7 +903,9 @@
   function renderOverviewWidgets() {
     if (IS_WRAPPER_TOP || !document.body) return;
     const existing = document.getElementById(OVERVIEW_ROOT_ID);
-    if (!settings.enabled || !settings.showOverviewWidgets) {
+    const showProgress = Boolean(settings.showOverviewProgress);
+    const showQuota = Boolean(settings.showOverviewQuota);
+    if (!settings.enabled || (!showProgress && !showQuota)) {
       if (existing) existing.remove();
       return;
     }
@@ -944,8 +922,10 @@
     const qs = data?.quotaSummary;
     const groups = Array.isArray(qs?.groups) ? qs.groups : [];
     const running = Boolean(prog?.isRunning) || Boolean(document.querySelector(STOP_BTN_SEL));
+    const hasProgress = showProgress && (Boolean(prog) || running);
+    const hasQuota = showQuota && groups.length > 0;
 
-    if (steps.length === 0 && !running && groups.length === 0) {
+    if (!hasProgress && !hasQuota) {
       if (existing) existing.remove();
       return;
     }
@@ -970,7 +950,7 @@
     }
 
     let progressHtml = '';
-    if (steps.length > 0 || running) {
+    if (hasProgress) {
       const doneCount = steps.filter((s) => s.status === 'done' || s.status === 'skipped').length;
       const total = steps.length;
       const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
@@ -1029,7 +1009,7 @@
     }
 
     let quotaHtml = '';
-    if (groups.length > 0) {
+    if (hasQuota) {
       const rowsHtml = groups.map((g) => {
         const b5 = g.buckets.find((b) => b.windowKind === '5h');
         const bw = g.buckets.find((b) => b.windowKind === 'weekly');
@@ -1130,15 +1110,13 @@
   function ensureFontList() {
     if (fontListRequested) return;
     fontListRequested = true;
-    chrome.runtime.sendMessage({ type: 'get_font_list' }).then((res) => {
+    void safeSendMessage({ type: 'get_font_list' }).then((res) => {
       const fonts = Array.isArray(res?.fonts) ? res.fonts : [];
       fontListHtml = fonts.map((f) => {
         const label = f.name && f.name !== f.id ? ` label="${escapeHtml(f.name)}"` : '';
         return `<option value="${escapeHtml(f.id)}"${label}></option>`;
       }).join('');
       if (quickPopoverOpen && quickPopoverTab === 'settings') renderQuickPopover();
-    }).catch(() => {
-      // 一覧が取れなくても手入力はできる
     });
   }
 
@@ -1211,7 +1189,8 @@
             `<option value="${v}"${(settings.composerQuotaHaloWindow || 'auto') === v ? ' selected' : ''}>${label}</option>`).join('') +
           `</select></div>`
         : '') +
-      qpSwitchRow('showOverviewWidgets', '概要パネルに進捗・クォータ表示', '右側パネル下部にタスク進捗とクォータを表示します', 'overview progress quota') +
+      qpSwitchRow('showOverviewProgress', '概要パネルにタスク進捗を表示', '右側パネル下部にタスク進捗・実行状態を表示します', 'overview progress タスク進捗') +
+      qpSwitchRow('showOverviewQuota', '概要パネルにクォータを表示', '右側パネル下部に残りクォータを表示します', 'overview quota クォータ') +
       qpSwitchRow('compactIndicators', 'インジケータ縮小表示', '数値ラベルを隠してリングアイコンのみ表示します', 'compact icons') +
       qpSwitchRow('mutedIndicators', 'インジケータ静謐グレー表示', '緑/黄/赤の色分けをオフにしてモノクロにします', 'muted gray') +
       `</div></div>` +
@@ -1221,8 +1200,7 @@
       `<div class="agy-qp-card">` +
       qpSwitchRow('autoExpandThinking', '思考ブロックを自動展開', '手動で閉じたブロックは尊重します', 'thinking expand') +
       qpSwitchRow('autoCollapseMcp', 'MCP カードを自動折りたたみ', 'エラー・承認待ち・実行中は保護します', 'mcp collapse') +
-      qpSwitchRow('unreadTitleBadge', 'タブタイトル未読バッジ', '別タブ閲覧中の完了時に (N) を表示します', 'unread title badge') +
-      qpSwitchRow('desktopNotification', '完了時デスクトップ通知', 'バックグラウンドで完了した際に通知を出します', 'notification') +
+      qpSwitchRow('desktopNotification', '完了時デスクトップ通知', '別タブ閲覧中や非フォーカス時に完了したら通知します', 'notification') +
       qpSwitchRow('stallDetection', '応答の停滞を検出', '実行中に 90 秒進展がないと概要パネルに表示します', 'stall 停滞 無応答') +
       `</div></div>` +
 
@@ -1292,7 +1270,10 @@
         `<button type="button" class="agy-qp-tab${settingsActive}" data-qp-tab="settings">設定</button>` +
         `</span>` +
         `</div>` +
-        `<div class="agy-qp-body">${bodyHtml}</div>`;
+        `<div class="agy-qp-body">${bodyHtml}</div>` +
+        `<div class="agy-qp-footer">` +
+        `<button type="button" class="agy-qp-action-btn agy-qp-export-md-btn" data-qp-export-md="1">会話を Markdown で保存</button>` +
+        `</div>`;
 
       if (quickPopoverTab === 'settings') {
         applyQuickSettingsFilter(pop);
@@ -1648,7 +1629,18 @@
     }
 
     if (target.closest('[data-qp-open-options="1"]')) {
-      chrome.runtime.sendMessage({ type: 'open_options' }).catch(() => {});
+      void safeSendMessage({ type: 'open_options' });
+      return;
+    }
+
+    const exportMdBtn = target.closest('[data-qp-export-md="1"]');
+    if (exportMdBtn) {
+      const res = exportCurrentConversationMarkdown();
+      const orig = exportMdBtn.textContent;
+      exportMdBtn.textContent = res?.ok ? '保存しました' : '保存できませんでした';
+      setTimeout(() => {
+        if (exportMdBtn.isConnected) exportMdBtn.textContent = orig;
+      }, 2000);
       return;
     }
 

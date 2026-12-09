@@ -2,10 +2,23 @@ importScripts('defaults.js');
 
 const notificationTabMap = new Map();
 
-// 更新時に、廃止した設定キーをストレージから消す
-chrome.runtime.onInstalled.addListener(() => {
+// 更新時に、廃止した設定キーの移行と削除を行う
+chrome.runtime.onInstalled.addListener(async () => {
   const CFG = globalThis.AGY_WEB_CONFIG;
   if (!CFG) return;
+  try {
+    const old = await chrome.storage.sync.get(['showOverviewWidgets', 'showOverviewProgress', 'showOverviewQuota']);
+    if (typeof old.showOverviewWidgets === 'boolean') {
+      const patch = {};
+      if (typeof old.showOverviewProgress !== 'boolean') patch.showOverviewProgress = old.showOverviewWidgets;
+      if (typeof old.showOverviewQuota !== 'boolean') patch.showOverviewQuota = old.showOverviewWidgets;
+      if (Object.keys(patch).length > 0) {
+        await chrome.storage.sync.set(patch);
+      }
+    }
+  } catch {
+    // 無視
+  }
   chrome.storage.sync.remove(CFG.LEGACY_SYNC_KEYS).catch(() => {});
   chrome.storage.local.remove(CFG.LEGACY_LOCAL_KEYS).catch(() => {});
 });
@@ -31,17 +44,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'open_options') {
     chrome.runtime.openOptionsPage().catch(() => {});
-    return;
-  }
-
-  if (message.type === 'set_unread_badge') {
-    if (sender.tab && typeof sender.tab.id === 'number') {
-      chrome.tabs.sendMessage(
-        sender.tab.id,
-        { type: 'apply_unread_badge', count: Number(message.count) || 0 },
-        { frameId: 0 }
-      ).catch(() => {});
-    }
     return;
   }
 

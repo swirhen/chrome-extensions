@@ -9,13 +9,13 @@
     userBubbleStrength: 20,
     autoExpandThinking: false,
     autoCollapseMcp: false,
-    unreadTitleBadge: true,
     desktopNotification: false,
     stallDetection: true,
     composerQuotaHalo: false,
     composerQuotaHaloWindow: 'auto',
     showTelemetryBar: true,
-    showOverviewWidgets: true,
+    showOverviewProgress: true,
+    showOverviewQuota: true,
     showTitlebarQuickButton: true,
     compactIndicators: false,
     mutedIndicators: false,
@@ -26,7 +26,7 @@
   };
 
   // 廃止した設定キー（ストレージに残っていれば background.js が削除する）
-  const LEGACY_SYNC_KEYS = ['hideVoiceButton'];
+  const LEGACY_SYNC_KEYS = ['hideVoiceButton', 'showOverviewWidgets', 'unreadTitleBadge'];
   const LEGACY_LOCAL_KEYS = ['customDict'];
 
   const BUBBLE_PRESETS = {
