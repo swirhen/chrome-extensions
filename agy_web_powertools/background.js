@@ -1,7 +1,28 @@
+importScripts('defaults.js');
+
 const notificationTabMap = new Map();
 
-chrome.runtime.onMessage.addListener((message, sender) => {
+// 更新時に、廃止した設定キーをストレージから消す
+chrome.runtime.onInstalled.addListener(() => {
+  const CFG = globalThis.AGY_WEB_CONFIG;
+  if (!CFG) return;
+  chrome.storage.sync.remove(CFG.LEGACY_SYNC_KEYS).catch(() => {});
+  chrome.storage.local.remove(CFG.LEGACY_LOCAL_KEYS).catch(() => {});
+});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message) return;
+
+  // content script からは chrome.fontSettings を呼べないため、ここで一覧を返す
+  if (message.type === 'get_font_list') {
+    chrome.fontSettings.getFontList()
+      .then((fonts) => sendResponse({
+        ok: true,
+        fonts: fonts.map((f) => ({ id: f.fontId, name: f.displayName }))
+      }))
+      .catch(() => sendResponse({ ok: false, fonts: [] }));
+    return true;
+  }
 
   if (message.type === 'open_options') {
     chrome.runtime.openOptionsPage().catch(() => {});
@@ -19,11 +40,14 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     return;
   }
 
-  if (message.type !== 'notify_complete') return;
+  if (message.type !== 'notify_complete' && message.type !== 'notify_stall') return;
 
   const title = typeof message.title === 'string' && message.title.trim()
     ? message.title.trim()
     : 'Antigravity Web';
+  const heading = message.type === 'notify_stall'
+    ? `応答が止まっているようです（${Number(message.seconds) || 90} 秒更新なし）`
+    : '応答が完了しました';
   const notifId = `agy-web-done-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
   if (sender.tab && typeof sender.tab.id === 'number') {
@@ -36,7 +60,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   chrome.notifications.create(notifId, {
     type: 'basic',
     iconUrl: 'icons/icon_128.png',
-    title: '応答が完了しました',
+    title: heading,
     message: title
   });
 });

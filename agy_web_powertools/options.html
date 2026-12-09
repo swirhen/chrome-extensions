@@ -357,27 +357,21 @@
             <input type="range" id="userBubbleStrength" min="5" max="60" step="1" style="width:110px">
           </div>
         </div>
-        <div class="setting-row" data-search="音声ボタン非表示 voice hide">
-          <div class="row-text">
-            <div class="row-title">音声ボタンを非表示</div>
-            <div class="row-desc">入力欄の音声モード開始ボタンを隠します</div>
-          </div>
-          <label class="switch"><input type="checkbox" id="hideVoiceButton"><span class="switch-track"></span></label>
-        </div>
         <div class="setting-row" data-search="ui フォント font">
           <div class="row-text">
             <div class="row-title">UI フォント</div>
-            <div class="row-desc">空欄でデフォルト（例: Noto Sans JP, Yu Gothic UI）</div>
+            <div class="row-desc">一覧から選ぶか、入力して絞り込みます。空欄でデフォルト</div>
           </div>
-          <input type="text" id="uiFont" placeholder="例: Noto Sans JP">
+          <input type="text" id="uiFont" list="fontList" autocomplete="off" placeholder="デフォルト">
         </div>
         <div class="setting-row" data-search="コードフォント code font monospace">
           <div class="row-text">
             <div class="row-title">コードフォント</div>
-            <div class="row-desc">空欄でデフォルト（例: JetBrains Mono, Consolas）</div>
+            <div class="row-desc">一覧から選ぶか、入力して絞り込みます。空欄でデフォルト</div>
           </div>
-          <input type="text" id="codeFont" placeholder="例: JetBrains Mono">
+          <input type="text" id="codeFont" list="fontList" autocomplete="off" placeholder="デフォルト">
         </div>
+        <datalist id="fontList"></datalist>
       </div>
     </div>
 
@@ -390,6 +384,24 @@
             <div class="row-desc">モデル選択の右横にコンテキスト使用率とクォータを表示します</div>
           </div>
           <label class="switch"><input type="checkbox" id="showTelemetryBar"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="入力欄 クォータリング 外周 枠 halo quota ring">
+          <div class="row-text">
+            <div class="row-title">入力欄クォータリング</div>
+            <div class="row-desc">入力欄の外周に、残りクォータを枠線の長さで表示します</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="composerQuotaHalo"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" id="haloWindowRow" data-search="入力欄 クォータリング 期間 5時間 週間 halo window">
+          <div class="row-text">
+            <div class="row-title">クォータリングの期間</div>
+            <div class="row-desc">自動は 5 時間・週間のうち残りが少ない方を表示します</div>
+          </div>
+          <select id="composerQuotaHaloWindow">
+            <option value="auto">自動</option>
+            <option value="5h">5 時間</option>
+            <option value="weekly">週間</option>
+          </select>
         </div>
         <div class="setting-row" data-search="概要パネル 進捗 クォータ overview progress">
           <div class="row-text">
@@ -453,6 +465,13 @@
           </div>
           <label class="switch"><input type="checkbox" id="desktopNotification"><span class="switch-track"></span></label>
         </div>
+        <div class="setting-row" data-search="応答 停滞 検出 無応答 stall">
+          <div class="row-text">
+            <div class="row-title">応答の停滞を検出</div>
+            <div class="row-desc">実行中に 90 秒進展がないと概要パネルに表示します（デスクトップ通知がオンなら、別タブ閲覧中は通知も出します）</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="stallDetection"><span class="switch-track"></span></label>
+        </div>
       </div>
     </div>
 
@@ -460,26 +479,16 @@
       <div class="group-title">カスタム CSS</div>
       <div class="card">
         <div class="setting-col setting-row" data-search="カスタム css custom style">
-          <div class="row-desc">任意の CSS を追加注入できます（ローカルストレージに保存されます）</div>
+          <div class="row-desc">任意の CSS を追加注入できます。下の「カスタム CSS を保存」で反映されます（ローカルストレージに保存）</div>
           <textarea id="customCss" placeholder="/* 例: :root { --primary: #2563eb !important; } */"></textarea>
         </div>
       </div>
     </div>
 
-    <div class="group" data-group="1">
-      <div class="group-title">カスタム辞書 (JSON)</div>
-      <div class="card">
-        <div class="setting-col setting-row" data-search="カスタム辞書 json custom dict 翻訳">
-          <div class="row-desc">{"英語原文": "日本語訳"} 形式で組み込み辞書を上書き・追加できます</div>
-          <textarea id="customDict" placeholder='{\n  "New chat": "新しいチャット"\n}'></textarea>
-        </div>
-      </div>
-    </div>
-
     <div class="toolbar">
-      <button id="saveBtn" class="btn primary">テキスト設定を保存</button>
-      <button id="exportJsonBtn" class="btn">設定を JSON 書き出し</button>
-      <button id="importJsonBtn" class="btn">設定を JSON 読み込み</button>
+      <button id="saveBtn" class="btn primary">カスタム CSS を保存</button>
+      <button id="exportJsonBtn" class="btn">設定をエクスポート</button>
+      <button id="importJsonBtn" class="btn">設定をインポート</button>
       <input type="file" id="importFile" accept=".json,application/json" style="display:none">
       <button id="resetBtn" class="btn danger">初期設定に戻す</button>
     </div>

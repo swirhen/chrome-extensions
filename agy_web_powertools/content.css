@@ -70,12 +70,6 @@ html[data-agy-web-bubble="1"] [data-testid="user-input-step"] [data-testid="user
   border: 1px solid color-mix(in srgb, var(--agy-web-bubble-tint, var(--primary, #6366f1)) var(--agy-web-bubble-border, 38%), var(--border, #d4d4d8)) !important;
 }
 
-/* 3. 音声ボタン非表示 */
-html[data-agy-web-hide-voice="1"] .surface-composer-card [data-testid="voice-live-pill"]:has(> [data-testid="voice-start-button"]):not(.bg-red-600):not(:has([data-testid="voice-end-button"])),
-html[data-agy-web-hide-voice="1"] .surface-composer-card [data-testid="voice-start-button"] {
-  display: none !important;
-}
-
 /* 4. フォント指定 */
 html[data-agy-web-ui-font="1"] body {
   font-family: var(--agy-web-ui-font), sans-serif;
@@ -411,6 +405,8 @@ html[data-agy-web-code-font="1"] :is(code, pre, kbd, samp) {
 #agy-web-overview-root .agy-ov-status-row.is-phase-background .agy-ov-status-left { color: #38bdf8; }
 #agy-web-overview-root .agy-ov-status-row.is-phase-canceling .agy-ov-status-left { color: #fb923c; }
 #agy-web-overview-root .agy-ov-status-row.is-phase-complete .agy-ov-status-left { color: #4ade80; }
+#agy-web-overview-root .agy-ov-status-row.is-phase-ended .agy-ov-status-left { color: #f59e0b; }
+#agy-web-overview-root .agy-ov-status-row.is-phase-stalled .agy-ov-status-left { color: #fb923c; }
 #agy-web-overview-root .agy-ov-status-row.is-phase-idle .agy-ov-status-left,
 #agy-web-overview-root .agy-ov-status-row.is-phase-stopped .agy-ov-status-left {
   color: var(--muted-foreground, #a1a1aa);
@@ -577,6 +573,36 @@ html[data-agy-web-code-font="1"] :is(code, pre, kbd, samp) {
 }
 
 /* 8. 右上クイック概要ボタン＆ポップアップ */
+/* 入力欄クォータリング（入力欄の外周に残りクォータを描く） */
+.surface-composer-card > .agy-web-quota-halo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  border-radius: inherit;
+}
+.agy-web-quota-halo svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.agy-web-quota-halo path {
+  transition: stroke-dasharray 460ms cubic-bezier(.22, 1, .36, 1);
+}
+.agy-web-quota-halo-track {
+  stroke: color-mix(in srgb, var(--foreground, #888) 12%, transparent);
+}
+.agy-web-quota-halo-glow {
+  opacity: 0.3;
+  filter: blur(2.5px);
+}
+.agy-web-quota-halo-stroke {
+  opacity: 0.9;
+}
+@media (prefers-reduced-motion: reduce) {
+  .agy-web-quota-halo path { transition: none; }
+}
+
 #agy-web-quick-trigger {
   display: inline-flex;
   align-items: center;
@@ -591,6 +617,14 @@ html[data-agy-web-code-font="1"] :is(code, pre, kbd, samp) {
   cursor: pointer;
   flex-shrink: 0;
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+/* 新規会話画面（タイトルバーのボタンが無い）では右上に固定表示する。
+   right は会話画面でタイトルバー右端のボタンが来る位置（右端のフィードバック・アカウント欄の左）に合わせている */
+#agy-web-quick-trigger.is-floating {
+  position: fixed;
+  top: 6px;
+  right: 84px;
+  z-index: 99998;
 }
 #agy-web-quick-trigger:hover,
 #agy-web-quick-trigger[aria-expanded="true"] {
@@ -789,6 +823,21 @@ html[data-agy-web-code-font="1"] :is(code, pre, kbd, samp) {
   color: var(--foreground, #f4f4f5);
   font-size: 11px;
   flex-shrink: 0;
+}
+#agy-web-quick-popover .agy-qp-font-input {
+  width: 150px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--border, #3f3f46) 80%, transparent);
+  background: var(--card, #18181b);
+  color: var(--foreground, #f4f4f5);
+  font-size: 11px;
+  flex-shrink: 0;
+  outline: none;
+}
+#agy-web-quick-popover .agy-qp-font-input:focus {
+  border-color: var(--primary, #3b82f6);
 }
 #agy-web-quick-popover .agy-qp-colors {
   display: inline-flex;

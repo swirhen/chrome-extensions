@@ -10,7 +10,8 @@
   },
   "permissions": [
     "storage",
-    "notifications"
+    "notifications",
+    "fontSettings"
   ],
   "background": {
     "service_worker": "background.js"

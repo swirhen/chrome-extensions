@@ -7,11 +7,13 @@
     userBubblePreset: 'accent',
     userBubbleCustomColor: '#6366f1',
     userBubbleStrength: 20,
-    hideVoiceButton: false,
     autoExpandThinking: false,
     autoCollapseMcp: false,
     unreadTitleBadge: true,
     desktopNotification: false,
+    stallDetection: true,
+    composerQuotaHalo: false,
+    composerQuotaHaloWindow: 'auto',
     showTelemetryBar: true,
     showOverviewWidgets: true,
     showTitlebarQuickButton: true,
@@ -20,9 +22,12 @@
     themePreset: 'default',
     uiFont: '',
     codeFont: '',
-    customCss: '',
-    customDict: {}
+    customCss: ''
   };
+
+  // 廃止した設定キー（ストレージに残っていれば background.js が削除する）
+  const LEGACY_SYNC_KEYS = ['hideVoiceButton'];
+  const LEGACY_LOCAL_KEYS = ['customDict'];
 
   const BUBBLE_PRESETS = {
     accent: { label: 'アクセントカラー', value: 'var(--primary)' },
@@ -145,7 +150,7 @@
     }
   };
 
-  const LOCAL_KEYS = ['customCss', 'customDict'];
+  const LOCAL_KEYS = ['customCss'];
 
   function splitSettings(all) {
     const syncPart = {};
@@ -201,6 +206,8 @@
     BUBBLE_PRESETS,
     THEME_PRESETS,
     LOCAL_KEYS,
+    LEGACY_SYNC_KEYS,
+    LEGACY_LOCAL_KEYS,
     loadSettings,
     saveSettings,
     resetSettings

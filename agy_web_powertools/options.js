@@ -6,12 +6,13 @@
     'enabled',
     'translateUi',
     'compactLayout',
-    'hideVoiceButton',
     'userBubbleEnabled',
     'autoExpandThinking',
     'autoCollapseMcp',
     'unreadTitleBadge',
     'desktopNotification',
+    'stallDetection',
+    'composerQuotaHalo',
     'showTelemetryBar',
     'showOverviewWidgets',
     'showTitlebarQuickButton',
@@ -30,7 +31,14 @@
   const uiFontEl = document.getElementById('uiFont');
   const codeFontEl = document.getElementById('codeFont');
   const customCssEl = document.getElementById('customCss');
-  const customDictEl = document.getElementById('customDict');
+  const fontListEl = document.getElementById('fontList');
+  const haloWindowEl = document.getElementById('composerQuotaHaloWindow');
+  const haloWindowRowEl = document.getElementById('haloWindowRow');
+  // 親のトグルがオフのときは隠す行 → 親の設定キー
+  const DEPENDENT_ROWS = [
+    [() => bubbleColorRowEl, 'userBubbleEnabled'],
+    [() => haloWindowRowEl, 'composerQuotaHalo']
+  ];
   const importFileEl = document.getElementById('importFile');
 
   function showStatus(msg, isError = false) {
@@ -86,15 +94,30 @@
       if (el) el.checked = Boolean(s[key]);
     }
     themeSelect.value = s.themePreset || 'default';
+    haloWindowEl.value = s.composerQuotaHaloWindow || 'auto';
     syncBubbleControls(s);
 
-    if (!skipTextFields) {
-      if (document.activeElement !== uiFontEl) uiFontEl.value = s.uiFont || '';
-      if (document.activeElement !== codeFontEl) codeFontEl.value = s.codeFont || '';
-      if (document.activeElement !== customCssEl) customCssEl.value = s.customCss || '';
-      if (document.activeElement !== customDictEl) {
-        customDictEl.value = JSON.stringify(s.customDict || {}, null, 2);
-      }
+    // フォントは即保存なので、クイック概要など他の画面での変更も反映する
+    if (document.activeElement !== uiFontEl) uiFontEl.value = s.uiFont || '';
+    if (document.activeElement !== codeFontEl) codeFontEl.value = s.codeFont || '';
+    // カスタム CSS は保存ボタン式なので、編集途中の内容を上書きしない
+    if (!skipTextFields && document.activeElement !== customCssEl) {
+      customCssEl.value = s.customCss || '';
+    }
+  }
+
+  // インストール済みフォントを datalist に入れる（入力で絞り込める選択欄になる）
+  async function populateFontList() {
+    try {
+      const fonts = await chrome.fontSettings.getFontList();
+      fontListEl.replaceChildren(...fonts.map((f) => {
+        const opt = document.createElement('option');
+        opt.value = f.fontId;
+        if (f.displayName && f.displayName !== f.fontId) opt.label = f.displayName;
+        return opt;
+      }));
+    } catch {
+      // 一覧が取れなくても手入力はできる
     }
   }
 
@@ -105,7 +128,8 @@
       grp.querySelectorAll('.setting-row').forEach((row) => {
         const hay = row.getAttribute('data-search') || '';
         const show = !q || hay.includes(q);
-        if (row === bubbleColorRowEl && !document.getElementById('userBubbleEnabled').checked) {
+        const dep = DEPENDENT_ROWS.find(([getRow]) => getRow() === row);
+        if (dep && !document.getElementById(dep[1]).checked) {
           row.style.display = 'none';
           return;
         }
@@ -121,25 +145,9 @@
     showStatus('保存しました');
   }
 
-  function collectTextSettings() {
-    let parsedDict = {};
-    const rawDict = customDictEl.value.trim();
-    if (rawDict) {
-      parsedDict = JSON.parse(rawDict);
-      if (!parsedDict || typeof parsedDict !== 'object' || Array.isArray(parsedDict)) {
-        throw new Error('カスタム辞書は JSON オブジェクト形式で入力してください');
-      }
-    }
-    return {
-      uiFont: uiFontEl.value.trim(),
-      codeFont: codeFontEl.value.trim(),
-      customCss: customCssEl.value,
-      customDict: parsedDict
-    };
-  }
-
   async function init() {
     populateSelects();
+    void populateFontList();
     const current = await CFG.loadSettings();
     renderForm(current);
     applyFilter();
@@ -149,12 +157,16 @@
       if (!el) continue;
       el.addEventListener('change', async () => {
         await saveQuickPatch({ [key]: el.checked });
-        if (key === 'userBubbleEnabled') applyFilter();
+        if (DEPENDENT_ROWS.some(([, parentKey]) => parentKey === key)) applyFilter();
       });
     }
 
     themeSelect.addEventListener('change', () => {
       void saveQuickPatch({ themePreset: themeSelect.value });
+    });
+
+    haloWindowEl.addEventListener('change', () => {
+      void saveQuickPatch({ composerQuotaHaloWindow: haloWindowEl.value });
     });
 
     bubbleDotsEl.addEventListener('click', (e) => {
@@ -177,11 +189,17 @@
 
     searchInputEl.addEventListener('input', applyFilter);
 
+    // フォントは選択・入力の確定（change）で即保存する
+    for (const [el, key] of [[uiFontEl, 'uiFont'], [codeFontEl, 'codeFont']]) {
+      el.addEventListener('change', () => {
+        void saveQuickPatch({ [key]: el.value.trim() });
+      });
+    }
+
     document.getElementById('saveBtn').addEventListener('click', async () => {
       try {
-        const patch = collectTextSettings();
-        await CFG.saveSettings(patch);
-        showStatus('テキスト設定を保存しました');
+        await CFG.saveSettings({ customCss: customCssEl.value });
+        showStatus('カスタム CSS を保存しました');
       } catch (err) {
         showStatus(err.message, true);
       }
@@ -196,7 +214,7 @@
       a.download = 'agy-web-powertools-settings.json';
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showStatus('設定を書き出しました');
+      showStatus('設定をエクスポートしました');
     });
 
     document.getElementById('importJsonBtn').addEventListener('click', () => {
@@ -216,9 +234,9 @@
         const reloaded = await CFG.loadSettings();
         renderForm(reloaded);
         applyFilter();
-        showStatus('設定を読み込みました');
+        showStatus('設定をインポートしました');
       } catch (err) {
-        showStatus(`読み込みエラー: ${err.message}`, true);
+        showStatus(`インポートエラー: ${err.message}`, true);
       }
     });
 

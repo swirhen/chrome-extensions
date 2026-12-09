@@ -45,8 +45,22 @@
     'Archive conversation': '会話をアーカイブ',
     'Create New Project': '新しいプロジェクトを作成',
     Plugins: 'プラグイン',
-    'This Computer': 'このコンピュータ'
+    'This Computer': 'このコンピュータ',
+    // ホーム画面（新規会話）のあいさつ。訳文は本家 agy-powertools（lib/locales/wave4.mjs）に合わせる
+    'Welcome back. Where should we pick up?': 'おかえりなさい。どこから続けましょうか？',
+    "Good to see you. What's next?": 'また会えて嬉しいです。次は何をしますか？',
+    'Hey there, what should we build today?': 'こんにちは、今日は何を作りましょうか？',
+    'Good to see you': 'また会えて嬉しいです'
   };
+
+  // 名前入りのあいさつ（$1 = ユーザー名）
+  const HOME_GREETING_RULES = [
+    { re: /^Welcome back,[ \t](.+?)\.\s*Where should we pick up\?$/i, ja: 'おかえりなさい、$1 さん。どこから続けましょうか？' },
+    { re: /^Good to see you,[ \t](.+?)\.\s*What's next\?$/i, ja: 'また会えて嬉しいです、$1 さん。次は何をしますか？' },
+    { re: /^Hey[ \t](.+?),\s*what should we build today\?$/i, ja: 'こんにちは、$1 さん。今日は何を作りましょうか？' },
+    { re: /^Good to see you,[ \t](.+?)[.!]?$/i, ja: 'また会えて嬉しいです、$1 さん' }
+  ];
+  const HOME_HEADING_SEL = 'h1, h2, h3, [role="heading"]';
 
   let settings = { ...CFG.DEFAULTS };
   let mergedDict = {};
@@ -62,9 +76,16 @@
   let quotaNoteTimer = null;
   let overviewToolsExpanded = false;
   let localRunStartedAt = 0;
+  let localRunEndedAt = 0;
+  // 応答の停滞検出（同じ停滞で通知を繰り返さないよう、通知済みの活動時刻を覚える）
+  const STALL_THRESHOLD_MS = 90 * 1000;
+  let stallNotifiedFor = 0;
   let quickPopoverOpen = false;
-  let quickPopoverTab = 'quota';
+  // クイック概要の初期タブ（ページ表示中は最後に開いたタブを覚える）
+  let quickPopoverTab = 'settings';
   let quickSettingsQuery = '';
+  let fontListHtml = '';
+  let fontListRequested = false;
 
   const originalTextMap = new WeakMap();
   const originalAttrMap = new WeakMap();
@@ -73,10 +94,7 @@
 
   function buildDict() {
     const base = globalThis.AGY_WEB_JA_DICT || {};
-    const custom = (settings.customDict && typeof settings.customDict === 'object')
-      ? settings.customDict
-      : {};
-    mergedDict = { ...base, ...EXTRA_JA_DICT, ...custom };
+    mergedDict = { ...base, ...EXTRA_JA_DICT };
   }
 
   function sanitizeFont(name) {
@@ -95,7 +113,6 @@
 
     setFlag('data-agy-web-compact', settings.compactLayout);
     setFlag('data-agy-web-bubble', settings.userBubbleEnabled);
-    setFlag('data-agy-web-hide-voice', settings.hideVoiceButton);
 
     const uiFont = sanitizeFont(settings.uiFont);
     const codeFont = sanitizeFont(settings.codeFont);
@@ -153,11 +170,19 @@
     return Boolean(el.closest(I18N_EXCLUDE_SEL));
   }
 
-  function translateDynamicText(trimmed) {
-    const welcomeMatch = trimmed.match(/^Welcome back,\s*(.+?)\.\s*Where should we pick up\?$/);
-    if (welcomeMatch) {
-      return `おかえりなさい、${welcomeMatch[1]}。どこから始めますか？`;
+  function translateHomeGreeting(text) {
+    const normalized = text.replaceAll('’', "'");
+    if (EXTRA_JA_DICT[normalized]) return EXTRA_JA_DICT[normalized];
+    for (const rule of HOME_GREETING_RULES) {
+      const m = normalized.match(rule.re);
+      if (m) return rule.ja.replace('$1', m[1]);
     }
+    return null;
+  }
+
+  function translateDynamicText(trimmed) {
+    const greeting = translateHomeGreeting(trimmed);
+    if (greeting) return greeting;
     const showMoreMatch = trimmed.match(/^Show\s+(\d+)\s+More$/i);
     if (showMoreMatch) {
       return `さらに ${showMoreMatch[1]} 件表示`;
@@ -173,6 +198,31 @@
     const lead = raw.match(/^\s*/)?.[0] || '';
     const trail = raw.match(/\s*$/)?.[0] || '';
     return `${lead}${translated}${trail}`;
+  }
+
+  // ユーザー名が別要素に分かれていて、テキストノード単位では一致しないあいさつを見出し単位で訳す。
+  // React が持つノードは消さず、先頭のノードに訳文を入れて残りを空にする（元の値は originalTextMap に保存）
+  function translateSplitHomeGreetings() {
+    for (const heading of document.body.querySelectorAll(HOME_HEADING_SEL)) {
+      if (isExcludedElement(heading)) continue;
+      const full = (heading.textContent || '').trim();
+      if (!full) continue;
+      const translated = translateHomeGreeting(full);
+      if (!translated) continue;
+
+      const nodes = [];
+      const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = walker.nextNode())) {
+        if (n.nodeValue && n.nodeValue.trim()) nodes.push(n);
+      }
+      if (nodes.length < 2) continue;
+
+      nodes.forEach((node, i) => {
+        if (!originalTextMap.has(node)) originalTextMap.set(node, node.nodeValue);
+        node.nodeValue = i === 0 ? translated : '';
+      });
+    }
   }
 
   function processI18n() {
@@ -203,6 +253,8 @@
           node.nodeValue = next;
         }
       }
+
+      if (shouldTranslate) translateSplitHomeGreetings();
 
       const attrEls = document.body.querySelectorAll('[placeholder], [aria-label], [title]');
       for (const el of attrEls) {
@@ -280,7 +332,41 @@
     }
   }
 
+  // 実行中なのに、一定時間（90 秒）ステップも回答テキストも進んでいなければ「停滞」とみなす。
+  // 承認待ち・ツール実行中（長いコマンドなど）・バックグラウンド処理・停止処理中は対象外
+  function isStalled() {
+    if (!settings.enabled || !settings.stallDetection) return false;
+    const prog = latestTelemetry?.progress;
+    if (!prog?.isRunning) return false;
+    if (['waiting', 'tool', 'background', 'canceling'].includes(prog.phase)) return false;
+    const activityAt = Number(prog.lastActivityAt) || 0;
+    const receivedAt = Number(latestTelemetry?.timestamp) || 0;
+    // 状態が長く届いていない（タブが強く間引かれている等）ときは判定しない
+    if (!activityAt || Date.now() - receivedAt > 75 * 1000) return false;
+    return Date.now() - activityAt >= STALL_THRESHOLD_MS;
+  }
+
+  function stalledSeconds() {
+    const activityAt = Number(latestTelemetry?.progress?.lastActivityAt) || 0;
+    return activityAt ? Math.floor((Date.now() - activityAt) / 1000) : 0;
+  }
+
+  function checkStallNotification() {
+    if (!isStalled()) return;
+    const activityAt = Number(latestTelemetry?.progress?.lastActivityAt) || 0;
+    if (stallNotifiedFor === activityAt) return;
+    stallNotifiedFor = activityAt;
+    if (settings.desktopNotification && document.hidden) {
+      chrome.runtime.sendMessage({
+        type: 'notify_stall',
+        title: cleanTitle(baseTitle),
+        seconds: stalledSeconds()
+      }).catch(() => {});
+    }
+  }
+
   function checkRunningState() {
+    checkStallNotification();
     const running = Boolean(latestTelemetry?.progress?.isRunning) || Boolean(document.querySelector(STOP_BTN_SEL));
     const root = document.documentElement;
     if (settings.enabled && running) {
@@ -291,6 +377,9 @@
 
     if (!wasRunning && running) {
       localRunStartedAt = Date.now();
+    }
+    if (wasRunning && !running) {
+      localRunEndedAt = Date.now();
     }
     if (wasRunning && !running && settings.enabled) {
       if (document.hidden) {
@@ -737,6 +826,10 @@
     if (status === 'in_progress') {
       return `<span class="agy-ov-step-icon is-spin" style="color:currentColor"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="6" stroke-opacity="0.25"/><path d="M8 2a6 6 0 0 1 6 6" stroke-linecap="round"/></svg></span>`;
     }
+    if (status === 'interrupted') {
+      // 実行が終わったのに in_progress のまま残ったステップ（回転させない）
+      return `<span class="agy-ov-step-icon" style="color:#f59e0b"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="6"/><path d="M5.5 8h5" stroke-linecap="round"/></svg></span>`;
+    }
     if (status === 'failed') {
       return `<span class="agy-ov-step-icon" style="color:#ef4444"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="6"/><path d="M6 6l4 4M10 6l-4 4" stroke-linecap="round"/></svg></span>`;
     }
@@ -745,8 +838,10 @@
 
   function fmtElapsed(ms) {
     const sec = Math.max(0, Math.floor(ms / 1000));
-    const m = Math.floor(sec / 60);
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
     const s = sec % 60;
+    if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
     return `${m}:${String(s).padStart(2, '0')}`;
   }
 
@@ -805,6 +900,8 @@
       case 'background': return 'バックグラウンド処理中';
       case 'canceling': return '停止処理中';
       case 'complete': return '完了';
+      case 'stalled': return `応答が停滞中（${detail} 秒更新なし）`;
+      case 'ended': return '終了（未完了ステップあり）';
       case 'stopped': return '停止';
       default: return '待機中';
     }
@@ -812,7 +909,7 @@
 
   function phaseIconSvg(phase) {
     if (phase === 'complete') return stepIconSvg('done');
-    if (phase === 'waiting' || phase === 'retrying') {
+    if (phase === 'waiting' || phase === 'retrying' || phase === 'stalled') {
       return `<span class="agy-ov-step-icon"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5" stroke-linecap="round"/><circle cx="8" cy="11" r="0.6" fill="currentColor"/></svg></span>`;
     }
     if (phase === 'streaming') {
@@ -820,6 +917,9 @@
     }
     if (phase === 'idle' || phase === 'stopped') {
       return stepIconSvg('pending');
+    }
+    if (phase === 'ended') {
+      return stepIconSvg('interrupted');
     }
     return stepIconSvg('in_progress');
   }
@@ -859,8 +959,15 @@
       host.appendChild(root);
     }
 
+    // 実行中は経過時間を刻み、終了後はターンの所要時間（開始〜最後のステップ）で止める
     const startTs = prog?.turnStartedAt || localRunStartedAt || 0;
-    const elapsedText = startTs > 0 ? fmtElapsed(Date.now() - startTs) : '0:00';
+    const endTs = Math.max(Number(prog?.turnLastAt) || 0, localRunEndedAt >= startTs ? localRunEndedAt : 0);
+    let elapsedText;
+    if (running) {
+      elapsedText = `経過 ${startTs > 0 ? fmtElapsed(Date.now() - startTs) : '0:00'}`;
+    } else {
+      elapsedText = startTs > 0 && endTs > startTs ? `所要 ${fmtElapsed(endTs - startTs)}` : '所要 --';
+    }
 
     let progressHtml = '';
     if (steps.length > 0 || running) {
@@ -870,8 +977,9 @@
       const fallbackPhase = running
         ? (prog?.activeTool ? 'tool' : 'thinking')
         : (total > 0 && doneCount === total ? 'complete' : 'idle');
-      const phase = prog?.phase || fallbackPhase;
-      const phaseDetail = prog?.phaseDetail || prog?.activeTool || '';
+      const stalled = isStalled();
+      const phase = stalled ? 'stalled' : (prog?.phase || fallbackPhase);
+      const phaseDetail = stalled ? String(stalledSeconds()) : (prog?.phaseDetail || prog?.activeTool || '');
       const statusText = formatProgressPhase(phase, phaseDetail);
 
       let dotBarHtml = '';
@@ -887,9 +995,11 @@
         dotBarHtml = `<div class="agy-ov-dot-bar">${dotsHtml}</div>`;
 
         const stepsHtml = steps.map((s) => {
-          const cls = s.status === 'in_progress' ? 'is-active' : s.status === 'done' ? 'is-done' : '';
+          // 実行が終わっていれば in_progress のステップは「中断」として描く（スピナーを回し続けない）
+          const status = s.status === 'in_progress' && !running ? 'interrupted' : s.status;
+          const cls = status === 'in_progress' ? 'is-active' : status === 'done' ? 'is-done' : '';
           return `<div class="agy-ov-step ${cls}" title="${escapeHtml(s.title)}">` +
-            stepIconSvg(s.status) +
+            stepIconSvg(status) +
             `<span class="agy-ov-step-title">${escapeHtml(s.title)}</span>` +
             `</div>`;
         }).join('');
@@ -912,7 +1022,7 @@
         stepsListHtml +
         `<div class="agy-ov-foot">` +
         `<button type="button" class="agy-ov-tools-btn" data-agy-ov-tools="1">ツール呼び出し ${toolCount} ${overviewToolsExpanded ? '⌄' : '›'}</button>` +
-        `<span id="agy-web-overview-elapsed" data-start-ts="${startTs}">経過 ${elapsedText}</span>` +
+        `<span id="agy-web-overview-elapsed" data-start-ts="${startTs}" title="${running ? 'このターンの経過時間' : 'このターンの所要時間'}">${elapsedText}</span>` +
         `</div>` +
         toolsListHtml +
         `</div>`;
@@ -966,6 +1076,8 @@
     if (startTs > 0) {
       el.textContent = `経過 ${fmtElapsed(Date.now() - startTs)}`;
     }
+    // 停滞の判定は時間経過だけで変わるので、毎秒の描画で表示を更新する
+    if (isStalled()) renderOverviewWidgets();
   }, 1000);
 
   function quickTriggerIconSvg() {
@@ -1014,7 +1126,33 @@
       `</div>`;
   }
 
+  // フォント一覧は background 経由で一度だけ取得し、datalist の HTML として持っておく
+  function ensureFontList() {
+    if (fontListRequested) return;
+    fontListRequested = true;
+    chrome.runtime.sendMessage({ type: 'get_font_list' }).then((res) => {
+      const fonts = Array.isArray(res?.fonts) ? res.fonts : [];
+      fontListHtml = fonts.map((f) => {
+        const label = f.name && f.name !== f.id ? ` label="${escapeHtml(f.name)}"` : '';
+        return `<option value="${escapeHtml(f.id)}"${label}></option>`;
+      }).join('');
+      if (quickPopoverOpen && quickPopoverTab === 'settings') renderQuickPopover();
+    }).catch(() => {
+      // 一覧が取れなくても手入力はできる
+    });
+  }
+
+  function qpFontRow(key, title, keywords) {
+    const kw = escapeHtml(`${title} ${keywords}`.toLowerCase());
+    return `<div class="agy-qp-setting-row" data-qp-search="${kw}">` +
+      `<div class="agy-qp-row-text"><div class="agy-qp-row-title">${escapeHtml(title)}</div>` +
+      `<div class="agy-qp-row-desc">入力で絞り込み・空欄でデフォルト</div></div>` +
+      `<input type="text" class="agy-qp-font-input" data-qp-font="${escapeHtml(key)}" list="agy-web-font-list" autocomplete="off" spellcheck="false" placeholder="デフォルト" value="${escapeHtml(settings[key] || '')}">` +
+      `</div>`;
+  }
+
   function buildQuickSettingsHtml() {
+    ensureFontList();
     const themeOpts = Object.entries(CFG.THEME_PRESETS).map(([id, info]) => {
       const sel = (settings.themePreset || 'default') === id ? 'selected' : '';
       return `<option value="${escapeHtml(id)}" ${sel}>${escapeHtml(info.label)}</option>`;
@@ -1034,7 +1172,7 @@
     return `<div class="agy-qp-settings-wrap">` +
       `<div class="agy-qp-search-row">` +
       `<input type="search" class="agy-qp-search" data-qp-search-input="1" placeholder="設定を検索..." value="${escapeHtml(quickSettingsQuery)}">` +
-      `<button type="button" class="agy-qp-link-btn" data-qp-open-options="1">CSS / 辞書設定</button>` +
+      `<button type="button" class="agy-qp-link-btn" data-qp-open-options="1">カスタム CSS</button>` +
       `</div>` +
 
       `<div class="agy-qp-group" data-qp-group="1">` +
@@ -1055,30 +1193,42 @@
           `<input type="range" min="5" max="60" step="1" value="${strengthVal}" data-qp-range="userBubbleStrength" style="width:96px">` +
           `</div>`
         : '') +
-      qpSwitchRow('hideVoiceButton', '音声ボタンを非表示', '入力欄の音声モード開始ボタンを隠します', 'voice hide') +
+      qpFontRow('uiFont', 'UI フォント', 'font ui') +
+      qpFontRow('codeFont', 'コードフォント', 'font code monospace') +
+      `<datalist id="agy-web-font-list">${fontListHtml}</datalist>` +
       `</div></div>` +
 
       `<div class="agy-qp-group" data-qp-group="1">` +
       `<div class="agy-qp-group-title">インジケータ・パネル</div>` +
       `<div class="agy-qp-card">` +
       qpSwitchRow('showTelemetryBar', '入力欄にコンテキスト・クォータ表示', 'モデル選択の右横に円環と残量を表示します', 'context quota composer') +
+      qpSwitchRow('composerQuotaHalo', '入力欄クォータリング', '入力欄の外周に残りクォータを枠線で表示します', 'quota halo ring 外周') +
+      (settings.composerQuotaHalo
+        ? `<div class="agy-qp-setting-row" data-qp-search="クォータリング 期間 5時間 週間 halo window">` +
+          `<div class="agy-qp-row-text"><div class="agy-qp-row-title">クォータリングの期間</div><div class="agy-qp-row-desc">自動は残りが少ない方</div></div>` +
+          `<select class="agy-qp-select" data-qp-select="composerQuotaHaloWindow">` +
+          [['auto', '自動'], ['5h', '5 時間'], ['weekly', '週間']].map(([v, label]) =>
+            `<option value="${v}"${(settings.composerQuotaHaloWindow || 'auto') === v ? ' selected' : ''}>${label}</option>`).join('') +
+          `</select></div>`
+        : '') +
       qpSwitchRow('showOverviewWidgets', '概要パネルに進捗・クォータ表示', '右側パネル下部にタスク進捗とクォータを表示します', 'overview progress quota') +
       qpSwitchRow('compactIndicators', 'インジケータ縮小表示', '数値ラベルを隠してリングアイコンのみ表示します', 'compact icons') +
       qpSwitchRow('mutedIndicators', 'インジケータ静謐グレー表示', '緑/黄/赤の色分けをオフにしてモノクロにします', 'muted gray') +
       `</div></div>` +
 
       `<div class="agy-qp-group" data-qp-group="1">` +
-      `<div class="agy-qp-group-title">自動操作・エフェクト・通知</div>` +
+      `<div class="agy-qp-group-title">自動操作・通知</div>` +
       `<div class="agy-qp-card">` +
       qpSwitchRow('autoExpandThinking', '思考ブロックを自動展開', '手動で閉じたブロックは尊重します', 'thinking expand') +
       qpSwitchRow('autoCollapseMcp', 'MCP カードを自動折りたたみ', 'エラー・承認待ち・実行中は保護します', 'mcp collapse') +
       qpSwitchRow('unreadTitleBadge', 'タブタイトル未読バッジ', '別タブ閲覧中の完了時に (N) を表示します', 'unread title badge') +
       qpSwitchRow('desktopNotification', '完了時デスクトップ通知', 'バックグラウンドで完了した際に通知を出します', 'notification') +
+      qpSwitchRow('stallDetection', '応答の停滞を検出', '実行中に 90 秒進展がないと概要パネルに表示します', 'stall 停滞 無応答') +
       `</div></div>` +
 
       `<div class="agy-qp-actions">` +
-      `<button type="button" class="agy-qp-action-btn" data-qp-export-json="1">JSON 書き出し</button>` +
-      `<button type="button" class="agy-qp-action-btn" data-qp-import-json="1">JSON 読み込み</button>` +
+      `<button type="button" class="agy-qp-action-btn" data-qp-export-json="1">設定をエクスポート</button>` +
+      `<button type="button" class="agy-qp-action-btn" data-qp-import-json="1">設定をインポート</button>` +
       `<input type="file" accept=".json,application/json" data-qp-import-file="1" style="display:none">` +
       `<button type="button" class="agy-qp-action-btn is-danger" data-qp-reset="1">初期設定に戻す</button>` +
       `</div>` +
@@ -1161,15 +1311,21 @@
       return;
     }
 
+    // 会話画面はタイトルバーのボタン横に挿入する。新規会話画面にはタイトルバーのボタンが無いため、
+    // アプリ本体（モデル選択がある iframe）であれば右上に固定表示する
     const anchor = findTitlebarAnchor();
-    if (!anchor) {
+    const floating = !anchor && Boolean(document.querySelector('[data-testid="model-selector-trigger"]'));
+    if (!anchor && !floating) {
       if (existing) existing.remove();
       closeQuickPopover();
       return;
     }
 
+    const placed = existing && (floating
+      ? existing.parentElement === document.body
+      : existing.nextElementSibling === anchor);
     let btn = existing;
-    if (!btn || btn.nextElementSibling !== anchor) {
+    if (!placed) {
       if (btn) btn.remove();
       btn = document.createElement('button');
       btn.id = QUICK_TRIGGER_ID;
@@ -1177,20 +1333,88 @@
       btn.setAttribute('data-agy-web-no-i18n', '1');
       btn.setAttribute('aria-label', 'Agy Powertools クイック概要');
       btn.setAttribute('title', 'Agy Powertools クイック概要');
-      btn.setAttribute('aria-expanded', String(quickPopoverOpen));
       btn.innerHTML = quickTriggerIconSvg();
-      anchor.insertAdjacentElement('beforebegin', btn);
-    } else {
-      btn.setAttribute('aria-expanded', String(quickPopoverOpen));
+      if (floating) document.body.appendChild(btn);
+      else anchor.insertAdjacentElement('beforebegin', btn);
     }
+    btn.classList.toggle('is-floating', floating);
+    btn.setAttribute('aria-expanded', String(quickPopoverOpen));
 
     if (quickPopoverOpen) {
       renderQuickPopover();
     }
   }
 
+  // 入力欄の外周に、残りクォータを角丸の枠線として描く（本家 composerQuotaHalo 相当）。
+  // auto は 5 時間・週間のうち残りが少ない方を使う
+  function resolveHaloQuota() {
+    const qs = latestTelemetry?.quotaSummary;
+    const fiveH = qs?.fiveHour || null;
+    const weekly = qs?.weekly || null;
+    const mode = settings.composerQuotaHaloWindow || 'auto';
+    if (mode === '5h') return fiveH || weekly;
+    if (mode === 'weekly') return weekly || fiveH;
+    if (fiveH && weekly) return weekly.remainingFraction < fiveH.remainingFraction ? weekly : fiveH;
+    return fiveH || weekly;
+  }
+
+  function renderComposerQuotaHalo() {
+    if (IS_WRAPPER_TOP || !document.body) return;
+    const card = document.querySelector('.surface-composer-card');
+    const existing = document.querySelector('.agy-web-quota-halo');
+    const bucket = settings.enabled && settings.composerQuotaHalo ? resolveHaloQuota() : null;
+    if (!card || !bucket) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    let halo = existing;
+    if (!halo || halo.parentElement !== card) {
+      if (halo) halo.remove();
+      halo = document.createElement('div');
+      halo.className = 'agy-web-quota-halo';
+      halo.setAttribute('data-agy-web-no-i18n', '1');
+      halo.setAttribute('aria-hidden', 'true');
+      if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
+      card.appendChild(halo);
+    }
+
+    const w = card.clientWidth;
+    const h = card.clientHeight;
+    if (w < 20 || h < 20) return;
+    const pct = Math.max(0, Math.min(100, (Number(bucket.remainingFraction) || 0) * 100));
+    const radius = parseFloat(getComputedStyle(card).borderTopLeftRadius) || 12;
+    const muted = Boolean(settings.mutedIndicators);
+    const sig = `${w}|${h}|${radius}|${pct.toFixed(1)}|${muted ? 1 : 0}`;
+    if (halo.dataset.agySig === sig) return;
+    halo.dataset.agySig = sig;
+
+    // 線が内側に収まるよう 1px 内側に描く（カードが overflow:hidden でも切れない）
+    const inset = 1;
+    const r = Math.max(4, Math.min(radius, (w - inset * 2) / 2, (h - inset * 2) / 2));
+    const L = inset, T = inset, R = w - inset, B = h - inset;
+    // 上辺中央から時計回りに一周する経路。残量が減るほど終点側から短くなる
+    const path = `M ${w / 2} ${T} H ${R - r} A ${r} ${r} 0 0 1 ${R} ${T + r} V ${B - r} A ${r} ${r} 0 0 1 ${R - r} ${B} ` +
+      `H ${L + r} A ${r} ${r} 0 0 1 ${L} ${B - r} V ${T + r} A ${r} ${r} 0 0 1 ${L + r} ${T} H ${w / 2}`;
+    const full = pct >= 99.8;
+    const empty = pct <= 0.4;
+    const color = muted
+      ? 'color-mix(in srgb, var(--foreground, #888) 45%, transparent)'
+      : pct < 20 ? '#ef4444' : pct < 50 ? '#f59e0b' : '#10b981';
+    const dash = full ? '' : empty ? ' stroke-dasharray="3 4"' : ` stroke-dasharray="${pct.toFixed(2)} 100"`;
+    const windowLabel = bucket.windowKind === 'weekly' ? '週間' : '5時間';
+    halo.title = `${windowLabel}クォータ残り ${Math.round(pct)}%`;
+    halo.innerHTML =
+      `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" fill="none">` +
+      (full ? '' : `<path class="agy-web-quota-halo-track" d="${path}" stroke-width="1.6"/>`) +
+      (empty ? '' : `<path class="agy-web-quota-halo-glow" d="${path}" pathLength="100" stroke="${color}" stroke-width="4"${dash}/>`) +
+      `<path class="agy-web-quota-halo-stroke" d="${path}" pathLength="100" stroke="${color}" stroke-width="1.6" stroke-linecap="round"${dash}/>` +
+      `</svg>`;
+  }
+
   function renderTelemetryBar() {
     if (IS_WRAPPER_TOP || !document.body) return;
+    renderComposerQuotaHalo();
 
     const existing = document.querySelector(`.${WIDGETS_CLASS}`);
     if (!settings.enabled || !settings.showTelemetryBar) {
@@ -1394,7 +1618,7 @@
 
     const tabBtn = target.closest('[data-qp-tab]');
     if (tabBtn) {
-      quickPopoverTab = tabBtn.getAttribute('data-qp-tab') || 'quota';
+      quickPopoverTab = tabBtn.getAttribute('data-qp-tab') || 'settings';
       renderQuickPopover();
       return;
     }
@@ -1512,6 +1736,11 @@
       void CFG.saveSettings({ userBubblePreset: 'custom', userBubbleCustomColor: target.value });
       return;
     }
+    if (target.matches('[data-qp-font]')) {
+      const key = target.getAttribute('data-qp-font');
+      if (key) void CFG.saveSettings({ [key]: target.value.trim() });
+      return;
+    }
     if (target.matches('[data-qp-import-file="1"]')) {
       const file = target.files?.[0];
       target.value = '';
@@ -1553,6 +1782,7 @@
   window.addEventListener('resize', () => {
     if (activePopoverType) renderPopover();
     if (quickPopoverOpen) renderQuickPopover();
+    renderComposerQuotaHalo();
   });
 
   window.addEventListener('message', (e) => {

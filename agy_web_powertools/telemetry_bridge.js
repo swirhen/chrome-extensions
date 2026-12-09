@@ -311,6 +311,18 @@
     return 0;
   }
 
+  // ターン最後のステップが「ツール呼び出しなしの回答」なら、キャンセルではなく通常終了とみなす
+  function isTurnEndedNaturally(slice) {
+    const last = Array.isArray(slice) && slice.length > 0 ? slice[slice.length - 1] : null;
+    if (!last || last.step?.case !== 'plannerResponse') return false;
+    const st = String(last.status ?? '').toUpperCase();
+    if (st.includes('CANCEL') || st.includes('ERROR') || st.includes('FAIL')) return false;
+    const val = last.step?.value || {};
+    const hasResponse = Boolean(val.response || val.modifiedResponse);
+    const hasToolCalls = Array.isArray(val.toolCalls) && val.toolCalls.length > 0;
+    return hasResponse && !hasToolCalls;
+  }
+
   function resolveProgressPhase(s, slice, taskSteps, activeTool) {
     const runStatus = normalizeRunStatus(s?.status);
     const fullyIdle = s?.fullyIdle !== false;
@@ -365,9 +377,29 @@
       return { isRunning: false, phase: 'complete', phaseDetail: '' };
     }
     if (steps.some((x) => x.status === 'in_progress')) {
+      // エージェントが回答を書き終えてターンを閉じた（ステップの完了更新だけ漏れた）場合は「停止」と区別する
+      if (isTurnEndedNaturally(slice)) {
+        return { isRunning: false, phase: 'ended', phaseDetail: '' };
+      }
       return { isRunning: false, phase: 'stopped', phaseDetail: '' };
     }
     return { isRunning: false, phase: 'idle', phaseDetail: '' };
+  }
+
+  // 応答の停滞検出用: ステップ数・最後のステップの状態・回答/思考の長さが変わった最後の時刻を覚える
+  let activitySig = '';
+  let activityAt = 0;
+  function trackActivity(rawSteps) {
+    const last = rawSteps.length > 0 ? rawSteps[rawSteps.length - 1] : null;
+    const val = last?.step?.value || {};
+    const textLen = (val.response?.length || 0) + (val.modifiedResponse?.length || 0) + (val.thinking?.length || 0);
+    const toolCount = Array.isArray(val.toolCalls) ? val.toolCalls.length : 0;
+    const sig = `${lastConversationId}|${rawSteps.length}|${last?.step?.case || ''}|${String(last?.status ?? '')}|${textLen}|${toolCount}`;
+    if (sig !== activitySig) {
+      activitySig = sig;
+      activityAt = Date.now();
+    }
+    return activityAt;
   }
 
   function extractProgressFromState(s) {
@@ -391,6 +423,8 @@
     let taskSteps = null;
     const toolCalls = [];
     let turnStartedAt = null;
+    // ターンの最後のステップの時刻（終了後の所要時間に使う。完了時刻が無ければ作成時刻で近似）
+    let turnLastAt = null;
 
     for (let i = 0; i < slice.length; i++) {
       const st = slice[i];
@@ -398,6 +432,9 @@
         const ts = parseResetTime(st.metadata.createdAt);
         if (ts) turnStartedAt = ts;
       }
+      const md = st?.metadata;
+      const lastTs = parseResetTime(md?.completedAt || md?.finishedAt || md?.lastUpdatedAt || md?.createdAt);
+      if (lastTs && (!turnLastAt || lastTs > turnLastAt)) turnLastAt = lastTs;
       const tc = st?.metadata?.toolCall;
       if (!tc || typeof tc !== 'object') continue;
       const name = String(tc.name || '').trim();
@@ -433,6 +470,8 @@
       toolNames: toolCalls.slice(-30).map((t) => t.name),
       activeTool,
       turnStartedAt,
+      turnLastAt,
+      lastActivityAt: trackActivity(rawSteps),
       isRunning: phaseInfo.isRunning,
       phase: phaseInfo.phase,
       phaseDetail: phaseInfo.phaseDetail
@@ -785,8 +824,16 @@
     }
   });
 
+  // 非表示タブでも、完了通知と停滞検出のために間引いて（5 秒ごと）状態を送る
+  const HIDDEN_POLL_MS = 5000;
+  let lastHiddenEmitAt = 0;
+
   function collectAndEmit() {
-    if (document.hidden) return;
+    if (document.hidden) {
+      const nowHidden = Date.now();
+      if (nowHidden - lastHiddenEmitAt < HIDDEN_POLL_MS) return;
+      lastHiddenEmitAt = nowHidden;
+    }
     const conversationId = getConversationId();
     if (conversationId !== lastConversationId) {
       lastConversationId = conversationId;
