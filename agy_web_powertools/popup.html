@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>Agy Web Powertools</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #ffffff;
+      --fg: #18181b;
+      --muted: #71717a;
+      --card: #f4f4f5;
+      --border: #e4e4e7;
+      --accent: #4f46e5;
+      --accent-fg: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #18181b;
+        --fg: #f4f4f5;
+        --muted: #a1a1aa;
+        --card: #27272a;
+        --border: #3f3f46;
+        --accent: #6366f1;
+        --accent-fg: #ffffff;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 320px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      background: var(--bg);
+      color: var(--fg);
+      padding: 14px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .brand img {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+    }
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 26px;
+    }
+    .row label {
+      cursor: pointer;
+      user-select: none;
+    }
+    select {
+      background: var(--card);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+    input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 10px 0;
+    }
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    button {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--fg);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: transparent;
+    }
+    button:hover { opacity: 0.92; }
+    .status {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      min-height: 14px;
+    }
+    .disabled-hint {
+      opacity: 0.55;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="icons/icon_48.png" alt="">
+      <span>Agy Web Powertools</span>
+    </div>
+    <input type="checkbox" id="enabled" title="有効/無効">
+  </header>
+
+  <div id="controls" class="list">
+    <div class="row">
+      <label for="translateUi">UI 日本語化</label>
+      <input type="checkbox" id="translateUi">
+    </div>
+    <div class="row">
+      <label for="compactLayout">コンパクト表示</label>
+      <input type="checkbox" id="compactLayout">
+    </div>
+    <div class="row">
+      <label for="userBubbleEnabled">ユーザー吹き出し着色</label>
+      <input type="checkbox" id="userBubbleEnabled">
+    </div>
+    <div class="row">
+      <label for="autoExpandThinking">思考ブロック自動展開</label>
+      <input type="checkbox" id="autoExpandThinking">
+    </div>
+    <div class="row">
+      <label for="autoCollapseMcp">MCP カード自動折りたたみ</label>
+      <input type="checkbox" id="autoCollapseMcp">
+    </div>
+    <div class="row">
+      <label for="unreadTitleBadge">タブ未読カウント</label>
+      <input type="checkbox" id="unreadTitleBadge">
+    </div>
+    <div class="row">
+      <label for="desktopNotification">完了デスクトップ通知</label>
+      <input type="checkbox" id="desktopNotification">
+    </div>
+    <div class="row">
+      <label for="showTelemetryBar">入力欄にコンテキスト/クォータ</label>
+      <input type="checkbox" id="showTelemetryBar">
+    </div>
+    <div class="row">
+      <label for="showOverviewWidgets">概要パネルに進捗・クォータ</label>
+      <input type="checkbox" id="showOverviewWidgets">
+    </div>
+    <div class="row">
+      <label for="compactIndicators">インジケータ縮小表示</label>
+      <input type="checkbox" id="compactIndicators">
+    </div>
+    <div class="row">
+      <label for="themePreset">テーマ</label>
+      <select id="themePreset"></select>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="actions">
+    <button id="exportMdBtn" class="primary">現在の会話を Markdown で保存</button>
+    <button id="openOptionsBtn">詳細設定を開く</button>
+  </div>
+  <div id="status" class="status"></div>
+
+  <script src="defaults.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

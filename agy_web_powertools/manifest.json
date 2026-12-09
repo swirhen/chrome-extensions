@@ -1,0 +1,64 @@
+{
+  "manifest_version": 3,
+  "name": "Agy Web Powertools",
+  "version": "0.1.0",
+  "description": "UI enhancements for Antigravity Web: Japanese localization, compact layout, user bubble tint, custom CSS themes, auto-expand thinking, auto-collapse MCP cards, completion notifications, and Markdown export.",
+  "icons": {
+    "16": "icons/icon_16.png",
+    "48": "icons/icon_48.png",
+    "128": "icons/icon_128.png"
+  },
+  "permissions": [
+    "storage",
+    "notifications"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon_16.png",
+      "48": "icons/icon_48.png",
+      "128": "icons/icon_128.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://antigravity.google.com/*",
+        "https://*.antigravity.google.com/*",
+        "https://antigravity.static.usercontent.goog/*",
+        "https://*.antigravity.static.usercontent.goog/*",
+        "https://antigravity.google/*",
+        "https://*.antigravity.google/*"
+      ],
+      "all_frames": true,
+      "css": [
+        "content.css"
+      ],
+      "js": [
+        "defaults.js",
+        "i18n_ja.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://antigravity.static.usercontent.goog/*",
+        "https://*.antigravity.static.usercontent.goog/*"
+      ],
+      "all_frames": true,
+      "world": "MAIN",
+      "js": [
+        "telemetry_bridge.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

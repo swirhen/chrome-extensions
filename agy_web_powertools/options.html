@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>Agy Web Powertools - 詳細設定</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8fafc;
+      --fg: #0f172a;
+      --muted: #64748b;
+      --card: #ffffff;
+      --card-sub: #f1f5f9;
+      --border: #e2e8f0;
+      --primary: #3b82f6;
+      --primary-fg: #ffffff;
+      --danger: #ef4444;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111114;
+        --fg: #f4f4f5;
+        --muted: #a1a1aa;
+        --card: #18181b;
+        --card-sub: #27272a;
+        --border: #3f3f46;
+        --primary: #3b82f6;
+        --primary-fg: #ffffff;
+        --danger: #f87171;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 20px 56px;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      background: var(--bg);
+      color: var(--fg);
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+    }
+    .title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .title-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: color-mix(in srgb, var(--primary) 16%, transparent);
+      color: var(--primary);
+      flex-shrink: 0;
+    }
+    h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .subtitle {
+      margin: 1px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    #status {
+      font-size: 12px;
+      color: var(--primary);
+      min-width: 84px;
+      text-align: right;
+    }
+    .search-box {
+      width: 220px;
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--fg);
+      font-size: 12px;
+      outline: none;
+    }
+    .search-box:focus {
+      border-color: var(--primary);
+    }
+    .group {
+      display: flex;
+      flex-direction: column;
+    }
+    .group-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin: 0 0 6px 3px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 11px 14px;
+      border-top: 1px solid color-mix(in srgb, var(--border) 48%, transparent);
+    }
+    .setting-row:first-child {
+      border-top: none;
+    }
+    .setting-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px 14px;
+    }
+    .row-text {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    .row-title {
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .row-desc {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    /* 本家風ピル型トグルスイッチ */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 36px;
+      height: 20px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+      position: absolute;
+    }
+    .switch-track {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background: var(--card-sub);
+      border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+    .switch-track::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: #ffffff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+      transition: transform 150ms ease;
+    }
+    .switch input:checked + .switch-track {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+    .switch input:checked + .switch-track::after {
+      transform: translateX(16px);
+    }
+    select, input[type="text"], textarea {
+      background: var(--card-sub);
+      color: var(--fg);
+      border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      outline: none;
+    }
+    select:focus, input[type="text"]:focus, textarea:focus {
+      border-color: var(--primary);
+    }
+    input[type="text"] {
+      width: 230px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 120px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      resize: vertical;
+    }
+    .bubble-controls {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .color-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .color-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      border: 2px solid transparent;
+      padding: 0;
+      cursor: pointer;
+    }
+    .color-dot.is-active {
+      border-color: #ffffff;
+      box-shadow: 0 0 0 1.5px var(--primary);
+    }
+    .color-picker {
+      width: 26px;
+      height: 20px;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+    }
+    .color-picker.is-active {
+      border-color: #ffffff;
+      box-shadow: 0 0 0 1.5px var(--primary);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding-top: 4px;
+    }
+    button.btn {
+      border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+      background: var(--card);
+      color: var(--fg);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    button.btn:hover {
+      background: var(--card-sub);
+    }
+    button.btn.primary {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: transparent;
+    }
+    button.btn.primary:hover {
+      opacity: 0.92;
+    }
+    button.btn.danger {
+      color: var(--danger);
+      border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+      margin-left: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-wrap">
+        <span class="title-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/>
+          </svg>
+        </span>
+        <div>
+          <h1>Agy Web Powertools 設定</h1>
+          <p class="subtitle">トグル・配色変更は即座に反映されます</p>
+        </div>
+      </div>
+      <div class="header-right">
+        <span id="status"></span>
+        <input type="search" id="searchInput" class="search-box" placeholder="設定を検索...">
+      </div>
+    </header>
+
+    <div class="group" data-group="1">
+      <div class="group-title">全般・外観</div>
+      <div class="card">
+        <div class="setting-row" data-search="powertools 有効 enable">
+          <div class="row-text">
+            <div class="row-title">Powertools を有効にする</div>
+            <div class="row-desc">すべての拡張機能を一括でオン/オフします</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="enabled"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="ui 日本語化 i18n language 翻訳">
+          <div class="row-text">
+            <div class="row-title">UI 日本語化</div>
+            <div class="row-desc">メニューやラベルを日本語化します（会話本文・コード・入力欄は除外）</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="translateUi"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="コンパクト表示 compact layout 余白 行間">
+          <div class="row-text">
+            <div class="row-title">コンパクト表示</div>
+            <div class="row-desc">会話の行間やツールバー余白を引き締めます</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="compactLayout"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="テーマプリセット theme preset 配色">
+          <div class="row-text">
+            <div class="row-title">テーマプリセット</div>
+            <div class="row-desc">ライト/ダーク自動追従のカラー変数プリセット</div>
+          </div>
+          <select id="themePreset"></select>
+        </div>
+        <div class="setting-row" data-search="ユーザー吹き出し着色 bubble color">
+          <div class="row-text">
+            <div class="row-title">ユーザー吹き出し着色</div>
+            <div class="row-desc">自分の送信メッセージに背景色と枠線を付けます</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="userBubbleEnabled"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" id="bubbleColorRow" data-search="吹き出しの色 濃さ カラーピッカー bubble tint">
+          <div class="row-text">
+            <div class="row-title">吹き出しの色・濃さ (<span id="strengthVal">20</span>%)</div>
+            <div class="row-desc">プリセット色または右端のカラーピッカーで選択できます</div>
+          </div>
+          <div class="bubble-controls">
+            <div class="color-dots" id="bubbleDots">
+              <input type="color" id="userBubbleCustomColor" class="color-picker" value="#6366f1" title="カスタム色">
+            </div>
+            <input type="range" id="userBubbleStrength" min="5" max="60" step="1" style="width:110px">
+          </div>
+        </div>
+        <div class="setting-row" data-search="音声ボタン非表示 voice hide">
+          <div class="row-text">
+            <div class="row-title">音声ボタンを非表示</div>
+            <div class="row-desc">入力欄の音声モード開始ボタンを隠します</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="hideVoiceButton"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="ui フォント font">
+          <div class="row-text">
+            <div class="row-title">UI フォント</div>
+            <div class="row-desc">空欄でデフォルト（例: Noto Sans JP, Yu Gothic UI）</div>
+          </div>
+          <input type="text" id="uiFont" placeholder="例: Noto Sans JP">
+        </div>
+        <div class="setting-row" data-search="コードフォント code font monospace">
+          <div class="row-text">
+            <div class="row-title">コードフォント</div>
+            <div class="row-desc">空欄でデフォルト（例: JetBrains Mono, Consolas）</div>
+          </div>
+          <input type="text" id="codeFont" placeholder="例: JetBrains Mono">
+        </div>
+      </div>
+    </div>
+
+    <div class="group" data-group="1">
+      <div class="group-title">インジケータ・パネル</div>
+      <div class="card">
+        <div class="setting-row" data-search="入力欄 コンテキスト クォータ composer">
+          <div class="row-text">
+            <div class="row-title">入力欄にコンテキスト・クォータを表示</div>
+            <div class="row-desc">モデル選択の右横にコンテキスト使用率とクォータを表示します</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="showTelemetryBar"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="概要パネル 進捗 クォータ overview progress">
+          <div class="row-text">
+            <div class="row-title">概要パネルに進捗・クォータを表示</div>
+            <div class="row-desc">右側の概要パネル下部にタスク進捗とクォータを表示します</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="showOverviewWidgets"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="右上 クイック概要 ボタン titlebar">
+          <div class="row-text">
+            <div class="row-title">右上にクイック概要ボタンを表示</div>
+            <div class="row-desc">タイトルバー右上にクォータ＆設定ポップアップの入口を表示します</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="showTitlebarQuickButton"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="インジケータ 縮小表示 アイコンのみ compact">
+          <div class="row-text">
+            <div class="row-title">インジケータ縮小表示（アイコンのみ）</div>
+            <div class="row-desc">数値ラベルを隠してリングアイコンのみを表示します</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="compactIndicators"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="インジケータ 静謐グレー モノクロ muted gray">
+          <div class="row-text">
+            <div class="row-title">インジケータ静謐グレー表示</div>
+            <div class="row-desc">緑/黄/赤の色分けをオフにしてモノクロ表示にします</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="mutedIndicators"><span class="switch-track"></span></label>
+        </div>
+      </div>
+    </div>
+
+    <div class="group" data-group="1">
+      <div class="group-title">自動操作・通知</div>
+      <div class="card">
+        <div class="setting-row" data-search="思考ブロック 自動展開 thinking expand">
+          <div class="row-text">
+            <div class="row-title">思考ブロックを自動展開</div>
+            <div class="row-desc">手動で閉じた思考ブロックは尊重します</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="autoExpandThinking"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="mcp カード 自動折りたたみ collapse">
+          <div class="row-text">
+            <div class="row-title">MCP ツールカードを自動折りたたみ</div>
+            <div class="row-desc">エラー・承認待ち・実行中のカードは閉じません</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="autoCollapseMcp"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="タブタイトル 未読バッジ unread badge">
+          <div class="row-text">
+            <div class="row-title">タブタイトル未読バッジ</div>
+            <div class="row-desc">別タブ閲覧中に応答が完了すると (N) を表示します</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="unreadTitleBadge"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="完了 デスクトップ通知 notification">
+          <div class="row-text">
+            <div class="row-title">完了時デスクトップ通知</div>
+            <div class="row-desc">バックグラウンドタブで応答が完了したときに通知します</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="desktopNotification"><span class="switch-track"></span></label>
+        </div>
+      </div>
+    </div>
+
+    <div class="group" data-group="1">
+      <div class="group-title">カスタム CSS</div>
+      <div class="card">
+        <div class="setting-col setting-row" data-search="カスタム css custom style">
+          <div class="row-desc">任意の CSS を追加注入できます（ローカルストレージに保存されます）</div>
+          <textarea id="customCss" placeholder="/* 例: :root { --primary: #2563eb !important; } */"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="group" data-group="1">
+      <div class="group-title">カスタム辞書 (JSON)</div>
+      <div class="card">
+        <div class="setting-col setting-row" data-search="カスタム辞書 json custom dict 翻訳">
+          <div class="row-desc">{"英語原文": "日本語訳"} 形式で組み込み辞書を上書き・追加できます</div>
+          <textarea id="customDict" placeholder='{\n  "New chat": "新しいチャット"\n}'></textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button id="saveBtn" class="btn primary">テキスト設定を保存</button>
+      <button id="exportJsonBtn" class="btn">設定を JSON 書き出し</button>
+      <button id="importJsonBtn" class="btn">設定を JSON 読み込み</button>
+      <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+      <button id="resetBtn" class="btn danger">初期設定に戻す</button>
+    </div>
+  </div>
+
+  <script src="defaults.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
