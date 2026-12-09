@@ -26,9 +26,15 @@ Antigravity Web（`https://antigravity.google.com/` / 実体アプリ `https://a
   - 右上の設定（`tune`）アイコンから 2 タブ構成（**クォータ** / **設定**）のポップオーバーを開閉。初期タブは **設定**（ページ表示中は最後に開いたタブを覚える）。設定タブは検索・グループカード・カラーピッカー・設定のエクスポート/インポート（JSON）/リセットに対応（ボタン名は設定ページと統一）。
   - 新規会話画面にはタイトルバーのボタン（`titlebar-more-actions` など）が無いため、アプリ本体の iframe（`model-selector-trigger` がある）であれば、ボタンを `body` 直下に `.is-floating`（`position: fixed; top: 6px; right: 84px`）で表示する。位置は会話画面のタイトルバー右端に合わせた固定値なので、Antigravity Web のレイアウトが変わったら見直すこと。
 - **拡張機能ページ**:
-  - ポップアップ（`popup.html` / `popup.js`）: クイックトグル・テーマ選択・Markdown 出力・設定ページへの導線。
+  - ツールバーの拡張アイコン: クリックで設定ページを開く（`background.js` の `chrome.action.onClicked`）。以前のポップアップ（`popup.html` / `popup.js`）は、設定ページ・クイック概要と項目が揃っていなかったため 2026-12-09 に廃止した。
   - 設定ページ（`options.html` / `options.js`）: クイック概要の設定タブと同等の UI に統一し、`chrome.storage.onChanged` でリアルタイム同期。
-- **Markdown 出力**: 会話内容を Markdown 形式でダウンロード。
+
+### 未実装（今後対応予定）
+- **会話の Markdown 出力**: いずれ**クイック概要**から呼べるようにする予定。
+  - 出力処理（`content.js` の `exportCurrentConversationMarkdown`）と、それを呼ぶメッセージ `export_markdown` のハンドラはコードに残してあるので、削除しないこと。
+  - 以前はツールバーのポップアップから呼んでいたが、ポップアップの廃止で呼び出し元が無くなり、現状は使えない。クイック概要の設定タブにあったボタンも、以前に削除済み。
+  - クイック概要に付けるときは、`content.js` 内から直接 `exportCurrentConversationMarkdown()` を呼べばよい（同じフレーム内なのでメッセージ不要）。会話本体はアプリ iframe 側にあるので、トップラッパー（`IS_WRAPPER_TOP`）では動かないことに注意。付けたら実機で出力内容を確認し直す。
+  - 付けるまでは README に記載しない。
 
 ### 見送り・削除した機能
 - **統計ダッシュボード / 統計ボタン / トークン速度（tok/s）・JPY 換算**: Web 版単体での安定取得・実装を見送り、`dashboard.html` / `dashboard.js`、`telemetryStats`、`usdToJpyRate` を削除。
@@ -59,7 +65,6 @@ agy_web_powertools/
 ├── content.js            # UI 翻訳、DOM 監視、コンポーザー/概要/クイック概要/出力ロジック
 ├── content.css           # テーマ変数・ウィジェット・ポップオーバー用スタイル
 ├── i18n_ja.js            # 日本語翻訳辞書（1,656 エントリ）
-├── popup.html / popup.js # 拡張アイコンクリック時の簡易メニュー
 ├── options.html / options.js # 拡張設定ページ（クイック概要設定タブとデザイン統一）
 ├── icons/                # icon_16.png, icon_48.png, icon_128.png
 ├── README.md             # ユーザー向け概要
@@ -120,7 +125,7 @@ Antigravity Web の DOM クラス名はビルドで変わりやすいため、`d
 ### 3.6 設定 UI の役割分担
 - **設定ページ（`options.html`）**: 全設定を置く。カスタム CSS は保存ボタン式なので、ここだけに置く。
 - **クイック概要の設定タブ（`content.js` の `buildQuickSettingsHtml`）**: カスタム CSS と「クイック概要ボタンの表示」（オフにすると戻れなくなる）以外のすべて。
-- **ツールバーのポップアップ（`popup.html`）**: よく使うトグルと Markdown 出力。
+- **ツールバーの拡張アイコン**: 設定ページを開くだけ。ポップアップは廃止したので、設定の入口を増やすときはクイック概要か設定ページに足すこと。
 - 廃止した設定（`hideVoiceButton`: Web 版に音声ボタンが無かった / `customDict`: 不要）は、`defaults.js` の `LEGACY_*_KEYS` に挙げてあり、`background.js` の `onInstalled` でストレージから削除する。
 
 ### 3.5 ビルド・検証メモ

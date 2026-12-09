@@ -10,6 +10,11 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.remove(CFG.LEGACY_LOCAL_KEYS).catch(() => {});
 });
 
+// ツールバーのアイコンは設定ページを開くだけ（ポップアップは廃止。設定はクイック概要か設定ページで行う）
+chrome.action.onClicked.addListener(() => {
+  chrome.runtime.openOptionsPage().catch(() => {});
+});
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message) return;
 
