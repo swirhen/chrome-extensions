@@ -160,6 +160,8 @@ $extensionSlug = $ExtensionName -replace '_', '-'
 $tagName = "${ExtensionName}-v${Version}"
 $outputPath = Join-Path $repositoryRoot ("{0}-{1}.zip" -f $extensionSlug, $Version)
 $stagingDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ("{0}-release-{1}" -f $ExtensionName, ([guid]::NewGuid().ToString('N')))
+# Files excluded from the ZIP (docs; the repository-root LICENSE is copied separately)
+$excludedFileNames = @('README.md', 'AGENTS.md', 'LICENSE')
 $existingArchives = Get-ChildItem -LiteralPath $repositoryRoot -Filter "${extensionSlug}-*.zip" -File
 
 try {
@@ -168,7 +170,7 @@ try {
     }
 
     foreach ($file in Get-ChildItem -LiteralPath $extensionDirectory -Recurse -File) {
-        if ($file.Name -in @('README.md', 'LICENSE')) {
+        if ($file.Name -in $excludedFileNames) {
             continue
         }
 
@@ -189,7 +191,7 @@ try {
             if ($entries -notcontains 'manifest.json') {
                 throw 'manifest.json is not at the ZIP root.'
             }
-            if ($entries -contains 'README.md') {
+            if ($entries -contains 'README.md' -or $entries -contains 'AGENTS.md') {
                 throw 'Documentation files must not be included in the extension package.'
             }
             if ($entries -notcontains 'LICENSE') {
