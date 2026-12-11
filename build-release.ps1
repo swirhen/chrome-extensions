@@ -161,7 +161,9 @@ $tagName = "${ExtensionName}-v${Version}"
 $outputPath = Join-Path $repositoryRoot ("{0}-{1}.zip" -f $extensionSlug, $Version)
 $stagingDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ("{0}-release-{1}" -f $ExtensionName, ([guid]::NewGuid().ToString('N')))
 # Files excluded from the ZIP (docs; the repository-root LICENSE is copied separately)
-$excludedFileNames = @('README.md', 'AGENTS.md', 'LICENSE')
+$excludedFileNames = @('README.md', 'AGENTS.md', 'PRIVACY.md', 'LICENSE')
+# Top-level directories excluded from the ZIP (Chrome Web Store listing assets)
+$excludedDirectoryNames = @('store')
 $existingArchives = Get-ChildItem -LiteralPath $repositoryRoot -Filter "${extensionSlug}-*.zip" -File
 
 try {
@@ -175,6 +177,9 @@ try {
         }
 
         $relativePath = $file.FullName.Substring($extensionDirectory.Length).TrimStart('\', '/')
+        if (($relativePath -split '[\\/]')[0] -in $excludedDirectoryNames) {
+            continue
+        }
         $destinationPath = Join-Path $stagingDirectory $relativePath
         New-Item -ItemType Directory -Path (Split-Path -Parent $destinationPath) -Force | Out-Null
         Copy-Item -LiteralPath $file.FullName -Destination $destinationPath -Force
@@ -193,6 +198,9 @@ try {
             }
             if ($entries -contains 'README.md' -or $entries -contains 'AGENTS.md') {
                 throw 'Documentation files must not be included in the extension package.'
+            }
+            if ($entries -contains 'PRIVACY.md' -or ($entries -like 'store/*')) {
+                throw 'Chrome Web Store listing assets must not be included in the extension package.'
             }
             if ($entries -notcontains 'LICENSE') {
                 throw 'LICENSE is missing from the extension package.'

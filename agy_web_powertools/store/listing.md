@@ -80,4 +80,10 @@ Antigravity の Web 版の画面だけで動作し、文言の日本語化、表
 
 ### プライバシー ポリシーの URL
 
+次の更新で登録する URL:
+
+https://github.com/swirhen/chrome-extensions/blob/main/agy_web_powertools/PRIVACY.md
+
+2026-12-11 の審査で登録した URL（移動前のファイル。新しい URL の審査が通るまで消さない）:
+
 https://github.com/swirhen/chrome-extensions/blob/main/store/agy_web_powertools/privacy.md
