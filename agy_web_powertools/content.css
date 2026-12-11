@@ -937,3 +937,21 @@ html[data-agy-web-code-font="1"] :is(code, pre, kbd, samp) {
 #agy-web-quick-popover .agy-q-pace-warn { color: #fbbf24; font-weight: 600; }
 #agy-web-quick-popover .agy-q-pace-bad { color: #f87171; font-weight: 600; }
 
+/* 会話の目次を常に表示。
+   アプリは、本文と目次の間が狭いと目次に .invisible を付けて隠す。余白を広げて場所を作ると、
+   その判定が「表示できる」に変わって余白が戻り、表示と非表示を繰り返すため、レイアウトは動かさない。
+   代わりに目次の当たり判定を本文の左余白（16px）に収め、本文の文字を選ぶ操作を妨げないようにする */
+html[data-agy-web-keep-outline="1"] [data-testid="conversation-navigator"].invisible {
+  visibility: visible !important;
+  align-items: flex-start;
+}
+html[data-agy-web-keep-outline="1"] [data-testid="conversation-navigator"].invisible :is(button[data-turn-index], [data-testid="conversation-navigator-group"]) {
+  width: 16px;
+}
+html[data-agy-web-keep-outline="1"] [data-testid="conversation-navigator"].invisible button:focus-visible {
+  outline: 2px solid var(--ring, var(--primary, #6366f1));
+  outline-offset: -1px;
+}
+#agy-web-quick-popover .agy-qp-action-btn[aria-disabled="true"] {
+  cursor: default;
+}

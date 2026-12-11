@@ -11,6 +11,9 @@
     'autoCollapseMcp',
     'desktopNotification',
     'stallDetection',
+    'draftPersistence',
+    'pasteAsFile',
+    'keepTurnOutline',
     'composerQuotaHalo',
     'showTelemetryBar',
     'showOverviewProgress',
@@ -34,10 +37,13 @@
   const fontListEl = document.getElementById('fontList');
   const haloWindowEl = document.getElementById('composerQuotaHaloWindow');
   const haloWindowRowEl = document.getElementById('haloWindowRow');
+  const pasteThresholdEl = document.getElementById('pasteAsFileThreshold');
+  const pasteThresholdRowEl = document.getElementById('pasteThresholdRow');
   // 親のトグルがオフのときは隠す行 → 親の設定キー
   const DEPENDENT_ROWS = [
     [() => bubbleColorRowEl, 'userBubbleEnabled'],
-    [() => haloWindowRowEl, 'composerQuotaHalo']
+    [() => haloWindowRowEl, 'composerQuotaHalo'],
+    [() => pasteThresholdRowEl, 'pasteAsFile']
   ];
   const importFileEl = document.getElementById('importFile');
 
@@ -95,6 +101,7 @@
     }
     themeSelect.value = s.themePreset || 'default';
     haloWindowEl.value = s.composerQuotaHaloWindow || 'auto';
+    pasteThresholdEl.value = String(s.pasteAsFileThreshold || 2000);
     syncBubbleControls(s);
 
     // フォントは即保存なので、クイック概要など他の画面での変更も反映する
@@ -147,6 +154,13 @@
 
   async function init() {
     populateSelects();
+    // 各行の見出しを、スイッチや選択欄の読み上げ名にする
+    document.querySelectorAll('.setting-row').forEach((row) => {
+      const title = row.querySelector('.row-title')?.textContent.trim();
+      row.querySelectorAll('input:not([type="color"]), select').forEach((el) => {
+        if (title && !el.hasAttribute('aria-label')) el.setAttribute('aria-label', title);
+      });
+    });
     void populateFontList();
     const current = await CFG.loadSettings();
     renderForm(current);
@@ -167,6 +181,10 @@
 
     haloWindowEl.addEventListener('change', () => {
       void saveQuickPatch({ composerQuotaHaloWindow: haloWindowEl.value });
+    });
+
+    pasteThresholdEl.addEventListener('change', () => {
+      void saveQuickPatch({ pasteAsFileThreshold: Number(pasteThresholdEl.value) });
     });
 
     bubbleDotsEl.addEventListener('click', (e) => {

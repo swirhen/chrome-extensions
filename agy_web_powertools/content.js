@@ -21,6 +21,13 @@
     'input',
     'select',
     '[contenteditable="true"]',
+    // 端末・エディタの中身と、ユーザーが付けたプロジェクト名
+    '.xterm',
+    '.monaco-editor',
+    '.monaco-diff-editor',
+    '.cm-editor',
+    '[translate="no"]',
+    '[data-project-label]',
     'script',
     'style',
     'svg'
@@ -35,7 +42,8 @@
 
   const MCP_STEP_SEL = '[data-testid="mcp-tool-step"]';
   const MCP_ERROR_SEL = '[role="alert"],[data-testid*="error"],[data-status="error"],[data-error="true"],.text-destructive,.text-error';
-  const STOP_BTN_SEL = 'button[aria-label*="Stop" i], button[title*="Stop" i], [data-testid*="stop-generating"], [data-testid="stop-button"]';
+  // 訳したあとの「停止」「生成を停止」にも合わせる
+  const STOP_BTN_SEL = 'button[aria-label="停止"], button[aria-label="生成を停止"], button[aria-label*="Stop" i], button[title*="Stop" i], [data-testid*="stop-generating"], [data-testid="stop-button"]';
 
   const IS_WRAPPER_TOP = window.top === window && location.hostname === 'antigravity.google.com';
   const EXTRA_JA_DICT = {
@@ -85,14 +93,44 @@
   let fontListHtml = '';
   let fontListRequested = false;
 
+  // 下書き保存。会話ごとに chrome.storage.local の 1 キー（draft:<範囲>）へ入れる
+  const DRAFT_PREFIX = 'draft:';
+  const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  const DRAFT_MAX_CHARS = 65536;
+  const DRAFT_SAVE_DELAY_MS = 400;
+  const DRAFT_RESTORE_DELAY_MS = 1000;
+  // このページ表示中に、復元するかどうかの判断を終えた範囲
+  const settledDraftScopes = new Set();
+  let draftEmptyScope = '';
+  let draftEmptySince = 0;
+  let draftRestoring = false;
+  let draftSaveTimer = null;
+  let draftSendTimer = null;
+
   const originalTextMap = new WeakMap();
   const originalAttrMap = new WeakMap();
+  // 会話の題名（ユーザーや AI が付けた文字）は訳さない。同じ行にある状態表示やメニューは訳す
+  const CONVERSATION_ROW_SEL = '[data-testid="conversation-row-sidebar"], [data-testid="conversation-row-history"]';
+  const CONVERSATION_NAV_SEL = 'nav, aside, [role="navigation"], [data-testid*="sidebar"]';
+  const CONVERSATION_CONTROL_SEL = '[role="menu"], [role="menuitem"], [role="tooltip"], [role="img"], button, [role="button"], '
+    + '[data-testid*="subtitle"], [data-testid*="status"], [data-testid*="draft"], .text-muted-foreground';
+  const UNTITLED_CONVERSATIONS = new Set(['New Conversation', 'New conversation', 'Untitled Conversation']);
+  // 訳文の検索結果（無ければ null）。走査のたびに全パターンを試さないように覚えておく
+  const TRANSLATION_CACHE_MAX = 4096;
+  const translationCache = new Map();
+  let translationPatterns = [];
   const userCollapsedThinking = new WeakSet();
   const userExpandedMcp = new WeakSet();
 
   function buildDict() {
     const base = globalThis.AGY_WEB_JA_DICT || {};
-    mergedDict = { ...base, ...EXTRA_JA_DICT };
+    const extra = globalThis.AGY_WEB_JA_EXTRA || {};
+    mergedDict = Object.assign(Object.create(null), extra, base, EXTRA_JA_DICT);
+    translationPatterns = [
+      ...(globalThis.AGY_WEB_JA_EXTRA_PATTERNS || []),
+      ...(globalThis.AGY_WEB_JA_PATTERNS || [])
+    ].map(([source, template, flags = '']) => [new RegExp(source, flags), template]);
+    translationCache.clear();
   }
 
   function sanitizeFont(name) {
@@ -111,6 +149,13 @@
 
     setFlag('data-agy-web-compact', settings.compactLayout);
     setFlag('data-agy-web-bubble', settings.userBubbleEnabled);
+    setFlag('data-agy-web-keep-outline', settings.keepTurnOutline);
+    // 貼り付けの変換は page_actions.js（MAIN world）が行うので、しきい値を属性で渡す
+    if (active && settings.pasteAsFile) {
+      root.setAttribute('data-agy-web-paste-file', String(Number(settings.pasteAsFileThreshold) || 2000));
+    } else {
+      root.removeAttribute('data-agy-web-paste-file');
+    }
 
     const uiFont = sanitizeFont(settings.uiFont);
     const codeFont = sanitizeFont(settings.codeFont);
@@ -168,9 +213,19 @@
     return Boolean(el.closest(I18N_EXCLUDE_SEL));
   }
 
+  function isConversationTitle(el) {
+    const link = el.closest('a[href*="/c/"]');
+    const row = el.closest(CONVERSATION_ROW_SEL);
+    if (!(link && link.closest(CONVERSATION_NAV_SEL)) && !row) return false;
+    const control = el.closest(CONVERSATION_CONTROL_SEL);
+    if (link) return !control || control.contains(link);
+    return Boolean(el.closest('[data-testid*="conversation-title"], span.truncate.inline-block'))
+      && (!control || control.contains(row));
+  }
+
   function translateHomeGreeting(text) {
     const normalized = text.replaceAll('’', "'");
-    if (EXTRA_JA_DICT[normalized]) return EXTRA_JA_DICT[normalized];
+    if (Object.hasOwn(EXTRA_JA_DICT, normalized)) return EXTRA_JA_DICT[normalized];
     for (const rule of HOME_GREETING_RULES) {
       const m = normalized.match(rule.re);
       if (m) return rule.ja.replace('$1', m[1]);
@@ -185,13 +240,54 @@
     if (showMoreMatch) {
       return `さらに ${showMoreMatch[1]} 件表示`;
     }
+    for (const [re, template] of translationPatterns) {
+      const m = trimmed.match(re);
+      if (m) return formatPattern(template, m);
+    }
     return null;
+  }
+
+  function formatJaDuration(raw, compact) {
+    return raw
+      .replace(/(\d+)\s*(?:days?|d\b)/gi, '$1日')
+      .replace(/(\d+)\s*(?:hours?|h\b)/gi, '$1時間')
+      .replace(/(\d+)\s*(?:minutes?|m\b)/gi, '$1分')
+      .replace(/(\d+)\s*(?:seconds?|s\b)/gi, '$1秒')
+      .replace(/,\s*|\band\b/gi, ' ')
+      .replace(/\s+/g, compact ? '' : ' ')
+      .trim();
+  }
+
+  // 本家のパターン辞書のテンプレート。文字列のほかに、条件分岐（when）や時間の表記（duration）を持つ
+  function formatPattern(template, match) {
+    if (typeof template === 'string') return template.replace(/\$(\d+)/g, (_, i) => match[i] || '');
+    if ('group' in template) return match[template.group] || '';
+    if (template.parts) return template.parts.map((part) => formatPattern(part, match)).join('');
+    if (template.equals) {
+      const [a, b] = template.equals.map((part) => formatPattern(part, match));
+      return a === b ? 'true' : '';
+    }
+    if ('when' in template) return formatPattern(formatPattern(template.when, match) ? template.yes : template.no, match);
+    if (template.duration) return formatJaDuration(formatPattern(template.duration, match), template.compact);
+    return '';
+  }
+
+  // 前後の空白を除いた文言の訳。無ければ null
+  function lookupTranslation(trimmed) {
+    const direct = mergedDict[trimmed];
+    if (direct) return direct;
+    if (trimmed.length > 300 || !/[A-Za-z]/.test(trimmed)) return null;
+    if (translationCache.has(trimmed)) return translationCache.get(trimmed);
+    const result = translateDynamicText(trimmed);
+    if (translationCache.size >= TRANSLATION_CACHE_MAX) translationCache.delete(translationCache.keys().next().value);
+    translationCache.set(trimmed, result);
+    return result;
   }
 
   function translateTextValue(raw) {
     const trimmed = raw.trim();
     if (!trimmed) return null;
-    const translated = mergedDict[trimmed] || translateDynamicText(trimmed);
+    const translated = lookupTranslation(trimmed);
     if (!translated || translated === trimmed) return null;
     const lead = raw.match(/^\s*/)?.[0] || '';
     const trail = raw.match(/\s*$/)?.[0] || '';
@@ -245,6 +341,12 @@
 
         const current = node.nodeValue;
         if (!current || !current.trim()) continue;
+        if (!UNTITLED_CONVERSATIONS.has(current.trim()) && isConversationTitle(parent)) {
+          // 会話名が変わって要素が使い回されたときは、前の原文を忘れる
+          const orig = originalTextMap.get(node);
+          if (orig && translateTextValue(orig) !== current) originalTextMap.delete(node);
+          continue;
+        }
         const next = translateTextValue(current);
         if (next && next !== current) {
           if (!originalTextMap.has(node)) originalTextMap.set(node, current);
@@ -272,7 +374,8 @@
             continue;
           }
 
-          const translated = mergedDict[val.trim()] || translateDynamicText(val.trim());
+          if (!UNTITLED_CONVERSATIONS.has(val.trim()) && isConversationTitle(el)) continue;
+          const translated = lookupTranslation(val.trim());
           if (translated && translated !== val.trim()) {
             let saved = originalAttrMap.get(el);
             if (!saved) {
@@ -306,7 +409,7 @@
         if (userCollapsedThinking.has(btn)) continue;
         if (btn.closest(MCP_STEP_SEL)) continue;
         const text = (btn.textContent || '').trim();
-        if (/^(Thought for|Thinking|思考中|思考プロセス)/i.test(text)) {
+        if (/^(Thought for|Thinking|思考中|思考時間|思考プロセス)/i.test(text)) {
           btn.click();
         }
       }
@@ -319,7 +422,7 @@
         if (step.querySelector(MCP_ERROR_SEL)) continue;
         // 承認待ち・実行中の可能性を保護
         const btnTexts = Array.from(step.querySelectorAll('button')).map((b) => (b.textContent || '').trim());
-        if (btnTexts.some((t) => /^(Allow|Deny|Accept|Reject|許可|拒否|承認)/i.test(t))) continue;
+        if (btnTexts.some((t) => /^(Allow|Deny|Accept|Reject|Yes\b|許可|拒否|承認|はい)/i.test(t))) continue;
         if (step.querySelector('.animate-spin, [aria-busy="true"]')) continue;
 
         const toggle = step.querySelector('button[aria-expanded="true"]');
@@ -361,6 +464,209 @@
   function isWindowBackground() {
     return document.hidden || !document.hasFocus();
   }
+
+  // ---- 会話の目次を常に表示 ----
+  // 表示そのものは content.css が行う。アプリは隠すときに aria-hidden も付けるので、
+  // 見えているのに読み上げとフォーカスの対象から外れないよう、ここで合わせて外す
+  function syncTurnOutline() {
+    const nav = document.querySelector('[data-testid="conversation-navigator"]');
+    if (!nav || !nav.classList.contains('invisible')) return;
+    if (settings.enabled && settings.keepTurnOutline) {
+      if (nav.hasAttribute('aria-hidden')) nav.removeAttribute('aria-hidden');
+    } else if (!nav.hasAttribute('aria-hidden')) {
+      nav.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  // ---- 入力途中の下書きの保存と復元 ----
+  // アプリにも会話ごとの下書き保存があるが、実験フラグ次第で、新規会話の画面は対象外。
+  // 二重に入らないよう、入力欄がしばらく空のままのときだけ復元する
+
+  function draftsEnabled() {
+    return settings.enabled && settings.draftPersistence && !IS_WRAPPER_TOP && Boolean(chrome?.runtime?.id);
+  }
+
+  function currentDraftScope() {
+    const m = location.pathname.match(/\/c\/([^/?#]+)/);
+    return m ? `conv:${m[1]}` : 'home';
+  }
+
+  function findMainEditor() {
+    for (const el of document.querySelectorAll('[data-testid="agent-input-box"] [contenteditable="true"]')) {
+      if (!el.closest('[data-testid="side-question-tab-conversation"], [data-testid="side-question-drawer"]')) return el;
+    }
+    return null;
+  }
+
+  // 入力欄（Lexical）の DOM を、段落 = 1 行のテキストにする
+  function readEditorText(root) {
+    const inline = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) return node.nodeValue;
+      if (!(node instanceof Element)) return '';
+      if (node.tagName === 'BR') return '\n';
+      if (node.matches('[aria-hidden="true"], .google-symbols')) return '';
+      return Array.from(node.childNodes, inline).join('');
+    };
+    const block = (el) => {
+      const text = inline(el);
+      // 空の段落や改行で終わる段落には、Lexical が表示用の <br> を 1 つ足している
+      return el.lastChild?.nodeName === 'BR' ? text.slice(0, -1) : text;
+    };
+    const lines = [];
+    for (const child of root.childNodes) {
+      if (child.nodeName === 'UL' || child.nodeName === 'OL') {
+        Array.from(child.children).forEach((li, i) => {
+          lines.push(`${child.nodeName === 'OL' ? `${(child.start || 1) + i}.` : '-'} ${block(li)}`);
+        });
+      } else {
+        lines.push(child instanceof Element ? block(child) : inline(child));
+      }
+    }
+    const text = lines.join('\n').replace(/\u200b/g, '');
+    return text.trim() ? text : '';
+  }
+
+  function writeDraft(scope, text) {
+    const key = DRAFT_PREFIX + scope;
+    try {
+      const op = text && text.length <= DRAFT_MAX_CHARS
+        ? chrome.storage.local.set({ [key]: { text, at: Date.now() } })
+        : chrome.storage.local.remove(key);
+      op.catch(() => {});
+    } catch {
+      // 拡張の再読み込み直後など、storage が使えないときは何もしない
+    }
+  }
+
+  // 期限切れの下書きを消す。all なら全部消す（設定をオフにしたとき）
+  async function pruneDrafts(all = false) {
+    const items = await chrome.storage.local.get(null);
+    const stale = Object.keys(items).filter((k) => k.startsWith(DRAFT_PREFIX)
+      && (all || !(Date.now() - Number(items[k]?.at) < DRAFT_TTL_MS)));
+    if (stale.length > 0) await chrome.storage.local.remove(stale);
+  }
+
+  function scheduleDraftSave() {
+    if (!draftsEnabled() || draftRestoring) return;
+    const scope = currentDraftScope();
+    settledDraftScopes.add(scope);
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = setTimeout(() => {
+      draftSaveTimer = null;
+      const editor = findMainEditor();
+      if (editor && draftsEnabled() && currentDraftScope() === scope) writeDraft(scope, readEditorText(editor));
+    }, DRAFT_SAVE_DELAY_MS);
+  }
+
+  // 送信すると入力欄が空になる（新規会話では会話の画面に移る）ので、それを見届けてから消す
+  function watchDraftSend() {
+    if (!draftsEnabled()) return;
+    const scope = currentDraftScope();
+    const startedAt = Date.now();
+    clearInterval(draftSendTimer);
+    draftSendTimer = setInterval(() => {
+      const now = currentDraftScope();
+      const editor = findMainEditor();
+      const sent = now === scope
+        ? Boolean(editor) && !readEditorText(editor)
+        : scope === 'home' && now.startsWith('conv:');
+      if (sent) writeDraft(scope, '');
+      if (sent || now !== scope || Date.now() - startedAt > 5000) {
+        clearInterval(draftSendTimer);
+        draftSendTimer = null;
+      }
+    }, 200);
+  }
+
+  function flushDraft() {
+    if (!draftsEnabled() || draftRestoring) return;
+    const editor = findMainEditor();
+    if (!editor) return;
+    const text = readEditorText(editor);
+    // 空のときは、ユーザーが消した直後か送信直後の場合だけ消す（復元前の下書きを消さない）
+    if (text || draftSaveTimer || draftSendTimer) writeDraft(currentDraftScope(), text);
+  }
+
+  async function restoreDraft(scope, editor) {
+    const key = DRAFT_PREFIX + scope;
+    const saved = (await chrome.storage.local.get(key))[key];
+    if (!saved?.text || !(Date.now() - Number(saved.at) < DRAFT_TTL_MS)) return;
+    const stillEmpty = () => editor.isConnected && currentDraftScope() === scope && !readEditorText(editor);
+    if (!stillEmpty()) return;
+
+    editor.focus({ preventScroll: true });
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    // Lexical が選択位置を取り込むのを待つ
+    await new Promise((r) => setTimeout(r, 50));
+    if (!stillEmpty()) return;
+
+    const data = new DataTransfer();
+    data.setData('text/plain', saved.text);
+    editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }
+
+  function maybeRestoreDraft() {
+    if (!draftsEnabled() || draftRestoring || document.hidden) return;
+    const scope = currentDraftScope();
+    if (settledDraftScopes.has(scope)) return;
+    const editor = findMainEditor();
+    if (!editor) {
+      draftEmptyScope = '';
+      return;
+    }
+    if (readEditorText(editor)) {
+      settledDraftScopes.add(scope);
+      return;
+    }
+    if (draftEmptyScope !== scope) {
+      draftEmptyScope = scope;
+      draftEmptySince = Date.now();
+      return;
+    }
+    if (Date.now() - draftEmptySince < DRAFT_RESTORE_DELAY_MS) return;
+    // 検索欄や設定などに入力している間は、フォーカスを奪わずに待つ
+    const focused = document.activeElement;
+    if (focused instanceof Element && focused !== editor
+      && focused.matches('input, textarea, select, [contenteditable="true"]')) return;
+
+    settledDraftScopes.add(scope);
+    draftRestoring = true;
+    restoreDraft(scope, editor)
+      .catch(() => {})
+      .finally(() => { draftRestoring = false; });
+  }
+
+  function isInMainEditor(target) {
+    const editor = target instanceof Node ? findMainEditor() : null;
+    return Boolean(editor && editor.contains(target));
+  }
+
+  document.addEventListener('input', (e) => {
+    if (!e.isComposing && isInMainEditor(e.target)) scheduleDraftSave();
+  }, true);
+  document.addEventListener('compositionend', (e) => {
+    if (isInMainEditor(e.target)) scheduleDraftSave();
+  }, true);
+  document.addEventListener('paste', (e) => {
+    if (isInMainEditor(e.target)) scheduleDraftSave();
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing && !e.shiftKey && isInMainEditor(e.target)) watchDraftSend();
+  }, true);
+  document.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('[data-testid="agent-input-box"] button') : null;
+    if (btn && /send|送信/i.test(`${btn.getAttribute('aria-label') || ''} ${btn.dataset.testid || ''}`)) watchDraftSend();
+  }, true);
+  window.addEventListener('pagehide', flushDraft);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flushDraft();
+  });
+  setInterval(maybeRestoreDraft, 500);
 
   function checkStallNotification() {
     if (!isStalled()) return;
@@ -417,39 +723,68 @@
       processI18n();
       processThinkingAndMcp();
       checkRunningState();
+      syncTurnOutline();
       renderTelemetryBar();
       renderOverviewWidgets();
       ensureTitlebarQuickButton();
     });
   }
 
-  function exportCurrentConversationMarkdown() {
+  // 会話名。サイドバーの項目名を優先し、無ければページのタイトルを使う
+  function conversationTitle(conversationId) {
+    const link = document.querySelector(`a[href*="/c/${CSS.escape(conversationId)}"]`);
+    const name = (link?.getAttribute('aria-label') || link?.textContent || '').trim();
+    return name || cleanTitle(document.title);
+  }
+
+  // page_actions.js（MAIN world）に、全ステップから組み立てた本文を作ってもらう
+  function requestMarkdownBody() {
+    return new Promise((resolve) => {
+      const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const finish = (result) => {
+        clearTimeout(timer);
+        window.removeEventListener('message', onMessage);
+        resolve(result);
+      };
+      const onMessage = (e) => {
+        if (e.source !== window || e.data?.source !== 'agy-web-powertools-export' || e.data.requestId !== requestId) return;
+        finish(e.data);
+      };
+      const timer = setTimeout(() => finish(null), 20000);
+      window.addEventListener('message', onMessage);
+      window.postMessage({ source: 'agy-web-powertools-cmd', cmd: 'export_markdown', requestId }, '*');
+    });
+  }
+
+  // 予備: 会話データを取れないときに、画面に出ている発言の文字だけを拾う
+  function scrapeMarkdownBody() {
     const messages = document.querySelectorAll('[data-testid="user-input-step"], [data-testid="agent-response"]');
     const chunks = [];
-    const title = cleanTitle(document.title);
-    chunks.push(`# ${title}\n`);
-    chunks.push(`_Exported at ${new Date().toISOString()}_\n`);
-
-    if (messages.length > 0) {
-      for (const el of messages) {
-        const testId = el.getAttribute('data-testid');
-        if (testId === 'user-input-step') {
-          const bubble = el.querySelector('[data-testid="user-message-bubble"]') || el;
-          const text = (bubble.innerText || '').trim();
-          if (text) chunks.push(`## User\n\n${text}\n`);
-        } else {
-          const mdRoot = el.querySelector('[data-markdown-root]') || el;
-          const text = (mdRoot.innerText || '').trim();
-          if (text) chunks.push(`## Assistant\n\n${text}\n`);
-        }
+    for (const el of messages) {
+      if (el.getAttribute('data-testid') === 'user-input-step') {
+        const bubble = el.querySelector('[data-testid="user-message-bubble"]') || el;
+        const text = (bubble.innerText || '').trim();
+        if (text) chunks.push(`## User\n\n${text}\n`);
+      } else {
+        const mdRoot = el.querySelector('[data-markdown-root]') || el;
+        const text = (mdRoot.innerText || '').trim();
+        if (text) chunks.push(`## Assistant\n\n${text}\n`);
       }
-    } else {
-      const main = document.querySelector('main') || document.body;
-      const fallback = (main.innerText || '').trim();
-      if (fallback) chunks.push(fallback);
     }
+    return chunks.join('\n---\n\n');
+  }
 
-    const content = chunks.join('\n---\n\n');
+  // message はボタンに出す結果。全部は保存できなかったときは、その旨を伝える
+  async function exportCurrentConversationMarkdown() {
+    const conversationId = location.pathname.match(/\/c\/([^/?#]+)/)?.[1];
+    if (!conversationId) return { ok: false, message: '会話を開いてから保存してください' };
+
+    const title = conversationTitle(conversationId);
+    const full = await requestMarkdownBody();
+    const body = full?.ok ? full.body : scrapeMarkdownBody();
+    if (!body) return { ok: false, message: '保存できる発言がありません' };
+
+    const content = `# ${title}\n\n_Exported at ${new Date().toISOString()}_\n\n---\n\n${body}`;
     const safeName = title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 60) || 'antigravity-chat';
     const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -460,7 +795,8 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return { ok: true, count: messages.length };
+    if (!full?.ok) return { ok: true, message: '表示中の発言だけを保存しました' };
+    return { ok: true, message: full.partial ? '途中までの発言を保存しました' : '保存しました' };
   }
 
   // ユーザーの手動トグル操作を記録して尊重する
@@ -491,8 +827,7 @@
     if (!message) return false;
     if (message.type === 'export_markdown') {
       if (IS_WRAPPER_TOP) return false;
-      const res = exportCurrentConversationMarkdown();
-      sendResponse(res);
+      void exportCurrentConversationMarkdown().then(sendResponse);
       return true;
     }
     return false;
@@ -1102,7 +1437,7 @@
       `<div class="agy-qp-row-text"><div class="agy-qp-row-title">${escapeHtml(title)}</div>` +
       (desc ? `<div class="agy-qp-row-desc">${escapeHtml(desc)}</div>` : '') +
       `</div>` +
-      `<label class="agy-qp-switch"><input type="checkbox" data-qp-key="${escapeHtml(key)}" ${checked}><span class="agy-qp-switch-track"></span></label>` +
+      `<label class="agy-qp-switch"><input type="checkbox" data-qp-key="${escapeHtml(key)}" aria-label="${escapeHtml(title)}" ${checked}><span class="agy-qp-switch-track"></span></label>` +
       `</div>`;
   }
 
@@ -1196,6 +1531,22 @@
       `</div></div>` +
 
       `<div class="agy-qp-group" data-qp-group="1">` +
+      `<div class="agy-qp-group-title">入力・会話</div>` +
+      `<div class="agy-qp-card">` +
+      qpSwitchRow('draftPersistence', '入力途中の下書きを保存', '再読み込みしても、送信前の文章を復元します（7 日間）', 'draft 復元 リロード') +
+      qpSwitchRow('pasteAsFile', '長文の貼り付けを添付ファイルに変換', 'Ctrl+Shift+V なら変換せずに貼り付けます', 'paste txt 長文 添付') +
+      (settings.pasteAsFile
+        ? `<div class="agy-qp-setting-row" data-qp-search="長文 貼り付け 変換する長さ 文字数 paste threshold">` +
+          `<div class="agy-qp-row-text"><div class="agy-qp-row-title">変換する長さ</div></div>` +
+          `<select class="agy-qp-select" data-qp-select="pasteAsFileThreshold" aria-label="変換する長さ">` +
+          [1000, 2000, 4000, 8000].map((n) =>
+            `<option value="${n}"${Number(settings.pasteAsFileThreshold) === n ? ' selected' : ''}>${n.toLocaleString('ja-JP')} 文字以上</option>`).join('') +
+          `</select></div>`
+        : '') +
+      qpSwitchRow('keepTurnOutline', '会話の目次を常に表示', '画面が狭いときも、左端の目次を隠しません', 'outline navigator 目次') +
+      `</div></div>` +
+
+      `<div class="agy-qp-group" data-qp-group="1">` +
       `<div class="agy-qp-group-title">自動操作・通知</div>` +
       `<div class="agy-qp-card">` +
       qpSwitchRow('autoExpandThinking', '思考ブロックを自動展開', '手動で閉じたブロックは尊重します', 'thinking expand') +
@@ -1272,7 +1623,7 @@
         `</div>` +
         `<div class="agy-qp-body">${bodyHtml}</div>` +
         `<div class="agy-qp-footer">` +
-        `<button type="button" class="agy-qp-action-btn agy-qp-export-md-btn" data-qp-export-md="1">会話を Markdown で保存</button>` +
+        `<button type="button" class="agy-qp-action-btn agy-qp-export-md-btn" data-qp-export-md="1" aria-live="polite">会話を Markdown で保存</button>` +
         `</div>`;
 
       if (quickPopoverTab === 'settings') {
@@ -1588,9 +1939,16 @@
   document.addEventListener('click', (e) => {
     const target = e.target;
     if (!(target instanceof Element)) return;
-    if (target.closest(`#${QUICK_TRIGGER_ID}`) || target.closest('.agy-web-widget-btn[data-agy-widget]')) {
+    const quickTrigger = target.closest(`#${QUICK_TRIGGER_ID}`);
+    const widgetBtn = target.closest('.agy-web-widget-btn[data-agy-widget]');
+    if (quickTrigger || widgetBtn) {
       e.preventDefault();
       e.stopPropagation();
+      // マウスは pointerdown で処理済み。キーボード（Enter / Space）の click は detail が 0 になる
+      if (e.detail === 0) {
+        if (quickTrigger) toggleQuickPopover();
+        else toggleWidgetPopover(widgetBtn.getAttribute('data-agy-widget'));
+      }
       return;
     }
 
@@ -1635,12 +1993,19 @@
 
     const exportMdBtn = target.closest('[data-qp-export-md="1"]');
     if (exportMdBtn) {
-      const res = exportCurrentConversationMarkdown();
+      if (exportMdBtn.getAttribute('aria-disabled') === 'true') return;
       const orig = exportMdBtn.textContent;
-      exportMdBtn.textContent = res?.ok ? '保存しました' : '保存できませんでした';
-      setTimeout(() => {
-        if (exportMdBtn.isConnected) exportMdBtn.textContent = orig;
-      }, 2000);
+      exportMdBtn.setAttribute('aria-disabled', 'true');
+      exportMdBtn.textContent = '保存中…';
+      void exportCurrentConversationMarkdown()
+        .catch(() => ({ message: '保存できませんでした。ページを再読み込みして、もう一度お試しください' }))
+        .then((res) => {
+          exportMdBtn.textContent = res.message;
+          setTimeout(() => {
+            exportMdBtn.textContent = orig;
+            exportMdBtn.removeAttribute('aria-disabled');
+          }, 3000);
+        });
       return;
     }
 
@@ -1806,8 +2171,12 @@
     ensureTitlebarQuickButton();
   });
 
-  chrome.storage.onChanged.addListener(async () => {
+  chrome.storage.onChanged.addListener(async (changes) => {
+    // 下書きの保存（入力のたびに起きる）では、設定の読み直しと再描画をしない
+    if (Object.keys(changes).every((k) => k.startsWith(DRAFT_PREFIX))) return;
+    const hadDrafts = settings.draftPersistence;
     settings = await CFG.loadSettings();
+    if (hadDrafts && !settings.draftPersistence) void pruneDrafts(true).catch(() => {});
     buildDict();
     syncAttributesAndStyle();
     renderTelemetryBar();
@@ -1818,6 +2187,7 @@
 
   async function init() {
     settings = await CFG.loadSettings();
+    void pruneDrafts().catch(() => {});
     buildDict();
     syncAttributesAndStyle();
     renderTelemetryBar();

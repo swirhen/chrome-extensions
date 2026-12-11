@@ -442,6 +442,44 @@
     </div>
 
     <div class="group" data-group="1">
+      <div class="group-title">入力・会話</div>
+      <div class="card">
+        <div class="setting-row" data-search="入力途中 下書き 保存 復元 リロード draft">
+          <div class="row-text">
+            <div class="row-title">入力途中の下書きを保存</div>
+            <div class="row-desc">再読み込みしても、送信前の文章を復元します。文章はこのブラウザに 7 日間だけ残り、オフにすると消えます</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="draftPersistence" aria-label="入力途中の下書きを保存"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="長文 貼り付け 添付ファイル 変換 paste txt">
+          <div class="row-text">
+            <div class="row-title">長文の貼り付けを添付ファイルに変換</div>
+            <div class="row-desc">長い文章を .txt の添付にします。Ctrl+Shift+V なら変換せずに貼り付けます</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="pasteAsFile" aria-label="長文の貼り付けを添付ファイルに変換"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" id="pasteThresholdRow" data-search="長文 貼り付け 変換する長さ 文字数 paste threshold">
+          <div class="row-text">
+            <div class="row-title">変換する長さ</div>
+          </div>
+          <select id="pasteAsFileThreshold" aria-label="変換する長さ">
+            <option value="1000">1,000 文字以上</option>
+            <option value="2000">2,000 文字以上</option>
+            <option value="4000">4,000 文字以上</option>
+            <option value="8000">8,000 文字以上</option>
+          </select>
+        </div>
+        <div class="setting-row" data-search="会話 目次 常に表示 outline navigator">
+          <div class="row-text">
+            <div class="row-title">会話の目次を常に表示</div>
+            <div class="row-desc">画面が狭いときも、左端の目次を隠しません（発言が 2 つ以上の会話）</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="keepTurnOutline" aria-label="会話の目次を常に表示"><span class="switch-track"></span></label>
+        </div>
+      </div>
+    </div>
+
+    <div class="group" data-group="1">
       <div class="group-title">自動操作・通知</div>
       <div class="card">
         <div class="setting-row" data-search="思考ブロック 自動展開 thinking expand">
