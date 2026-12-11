@@ -1,7 +1,7 @@
 ﻿{
   "manifest_version": 3,
   "name": "Agy Web Powertools",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "UI enhancements for Antigravity Web: Japanese localization, compact layout, user bubble tint, custom CSS themes, auto-expand thinking, auto-collapse MCP cards, completion notifications, context/quota indicators, and task progress.",
   "icons": {
     "16": "icons/icon_16.png",
