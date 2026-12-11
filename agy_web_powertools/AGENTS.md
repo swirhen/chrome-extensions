@@ -123,6 +123,7 @@ Antigravity Web の DOM クラス名はビルドで変わりやすいため、`d
 ### 3.6 設定 UI の役割分担
 - **設定ページ（`options.html`）**: 全設定を置く。カスタム CSS は保存ボタン式なので、ここだけに置く。
 - **クイック概要の設定タブ（`content.js` の `buildQuickSettingsHtml`）**: カスタム CSS と「クイック概要ボタンの表示」（オフにすると戻れなくなる）以外のすべて。
+- **アイコンの画像**: 元データは `store/agy_web_powertools/icon.svg`。ストアの規約に触れるため、Antigravity などの公式ロゴは使わない。
 - **ツールバーの拡張アイコン**: 設定ページを開くだけ。ポップアップは廃止したので、設定の入口を増やすときはクイック概要か設定ページに足すこと。
 - 廃止した設定（`hideVoiceButton`: Web 版に音声ボタンが無かった / `customDict`: 不要 / `showOverviewWidgets`: `showOverviewProgress` と `showOverviewQuota` へ分割移行 / `unreadTitleBadge`: 削除）は、`defaults.js` の `LEGACY_*_KEYS` に挙げてあり、`background.js` の `onInstalled` でストレージから削除する。
 
