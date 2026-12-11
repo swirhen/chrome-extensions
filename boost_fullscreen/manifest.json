@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "音量ブースト中も全画面",
+  "version": "1.0.0",
+  "description": "音量ブースト系の拡張を使っている間も、Prime Video の全画面表示で画面全体に広がるようにします。",
+  "minimum_chrome_version": "102",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.primevideo.com/*",
+        "https://www.amazon.co.jp/*",
+        "https://www.amazon.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "permissions": [
+    "storage"
+  ]
+}
