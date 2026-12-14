@@ -270,4 +270,376 @@
       // ツールチップは補助なので、読めなくても何もしない
     }
   }, 1500);
+
+  // ---- 4. 単一チルダ (~) 取り消し線の修正 (#618) ----
+  const ENABLED_ATTR = 'data-agy-web-enabled';
+  const isExtEnabled = () => document.documentElement.hasAttribute(ENABLED_ATTR);
+  const singleTildeCache = new WeakMap();
+  const pendingSingleTildeRoots = new Set();
+  let singleTildeTimer = null;
+
+  function normalizeSingleTildeText(raw) {
+    return String(raw || '')
+      .replace(/\\([\\`*_{}[\]()#+\-.!~<>])/g, '$1')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/(\*\*|__|\*|_)([\s\S]*?)\1/g, '$2')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function scanMarkdownDelSpans(markdown) {
+    const src = String(markdown || '');
+    if (!src.includes('~') && !/<del\b/i.test(src)) return [];
+    const spans = [];
+    const stack = [];
+    const n = src.length;
+    const isSpace = (ch) => !ch || /\s/.test(ch);
+    const isPunct = (ch) => Boolean(ch && /[\p{P}\p{S}]/u.test(ch));
+    const isCjk = (ch) => Boolean(ch && /[\u3000-\u9fff\uf900-\ufaff\uac00-\ud7af]/u.test(ch));
+    const isTableDelimLine = (line) => /^\s*\|?\s*:?-{1,}:?\s*(?:\|\s*:?-{1,}:?\s*)+\|?\s*$/.test(line);
+    let i = 0;
+    let atLineStart = true;
+    let fenceChar = '';
+    let fenceLen = 0;
+    let lineIsHeading = false;
+    let inTableRow = false;
+
+    while (i < n) {
+      const ch = src[i];
+      if (atLineStart) {
+        let j = i;
+        while (j < n && (src[j] === ' ' || src[j] === '\t' || src[j] === '>')) j++;
+        if (fenceChar) {
+          let k = j;
+          while (k < n && src[k] === fenceChar) k++;
+          let rest = k;
+          while (rest < n && (src[rest] === ' ' || src[rest] === '\t')) rest++;
+          if (k - j >= fenceLen && (rest === n || src[rest] === '\n' || src[rest] === '\r')) {
+            fenceChar = '';
+            fenceLen = 0;
+          }
+          const nl = src.indexOf('\n', i);
+          i = nl === -1 ? n : nl + 1;
+          continue;
+        }
+        if (src[j] === '`' || src[j] === '~') {
+          let k = j;
+          while (k < n && src[k] === src[j]) k++;
+          if (k - j >= 3) {
+            const nl = src.indexOf('\n', k);
+            const info = src.slice(k, nl === -1 ? n : nl);
+            if (src[j] === '~' || !info.includes('`')) {
+              fenceChar = src[j];
+              fenceLen = k - j;
+              stack.length = 0;
+              lineIsHeading = false;
+              inTableRow = false;
+              i = nl === -1 ? n : nl + 1;
+              continue;
+            }
+          }
+        }
+        const nl = src.indexOf('\n', j);
+        const lineRest = src.slice(j, nl === -1 ? n : nl).replace(/\r$/, '');
+        if (/^#{1,6}(?:\s|$)/.test(lineRest)) {
+          stack.length = 0;
+          lineIsHeading = true;
+          inTableRow = false;
+        } else if (/^([-*_])(?:\s*\1){2,}\s*$/.test(lineRest)) {
+          stack.length = 0;
+          lineIsHeading = false;
+          inTableRow = false;
+        } else if (lineRest.startsWith('|') || (inTableRow && lineRest.includes('|'))) {
+          stack.length = 0;
+          lineIsHeading = false;
+          inTableRow = true;
+        } else if (lineRest.includes('|') && nl !== -1) {
+          const nextNl = src.indexOf('\n', nl + 1);
+          const nextLine = src.slice(nl + 1, nextNl === -1 ? n : nextNl).replace(/\r$/, '').replace(/^[\s>]+/, '');
+          if (isTableDelimLine(nextLine)) {
+            stack.length = 0;
+            lineIsHeading = false;
+            inTableRow = true;
+          } else if (lineIsHeading || inTableRow) {
+            stack.length = 0;
+            lineIsHeading = false;
+            inTableRow = false;
+          }
+        } else if (lineIsHeading || inTableRow) {
+          stack.length = 0;
+          lineIsHeading = false;
+          inTableRow = false;
+        }
+        atLineStart = false;
+      }
+      if (fenceChar) {
+        const nl = src.indexOf('\n', i);
+        i = nl === -1 ? n : nl + 1;
+        atLineStart = true;
+        continue;
+      }
+      if (ch === '\n') {
+        if (lineIsHeading || inTableRow) stack.length = 0;
+        let k = i + 1;
+        while (k < n && (src[k] === ' ' || src[k] === '\t' || src[k] === '\r')) k++;
+        if (k < n && src[k] === '\n') stack.length = 0;
+        atLineStart = true;
+        i++;
+        continue;
+      }
+      if (ch === '\\' && i + 1 < n) { i += 2; continue; }
+      if (inTableRow && ch === '|') { stack.length = 0; i++; continue; }
+      if (ch === '`') {
+        let k = i;
+        while (k < n && src[k] === '`') k++;
+        const tickLen = k - i;
+        let close = k;
+        let found = -1;
+        while (close < n) {
+          if (src[close] === '`') {
+            let end = close;
+            while (end < n && src[end] === '`') end++;
+            if (end - close === tickLen) { found = end; break; }
+            close = end;
+          } else {
+            close++;
+          }
+        }
+        i = found !== -1 ? found : k;
+        continue;
+      }
+      if (ch === '$') {
+        let k = i;
+        while (k < n && src[k] === '$') k++;
+        const dollarLen = k - i;
+        if (dollarLen === 1 || dollarLen === 2) {
+          let close = k;
+          let found = -1;
+          while (close < n) {
+            if (src[close] === '\\' && close + 1 < n) { close += 2; continue; }
+            if (dollarLen === 1 && src[close] === '\n') {
+              let bn = close + 1;
+              while (bn < n && (src[bn] === ' ' || src[bn] === '\t' || src[bn] === '\r')) bn++;
+              if (bn < n && src[bn] === '\n') break;
+            }
+            if (src[close] === '$') {
+              let end = close;
+              while (end < n && src[end] === '$') end++;
+              if (end - close === dollarLen) { found = end; break; }
+              close = end;
+            } else {
+              close++;
+            }
+          }
+          i = found !== -1 ? found : k;
+          continue;
+        }
+        i = k;
+        continue;
+      }
+      if (ch === ']' && src[i + 1] === '(') {
+        let p = i + 2;
+        let depth = 1;
+        while (p < n && depth > 0) {
+          if (src[p] === '\\' && p + 1 < n) { p += 2; continue; }
+          if (src[p] === '\n') {
+            let bn = p + 1;
+            while (bn < n && (src[bn] === ' ' || src[bn] === '\t' || src[bn] === '\r')) bn++;
+            if (bn < n && src[bn] === '\n') break;
+          }
+          if (src[p] === '(') depth++;
+          else if (src[p] === ')') depth--;
+          p++;
+        }
+        if (depth === 0) { i = p; continue; }
+      }
+      if (ch === '<') {
+        if (/^<del(?:\s[^>]*)?>/i.test(src.slice(i, i + 64))) {
+          const openMatch = /^<del(?:\s[^>]*)?>/i.exec(src.slice(i));
+          const closeIdx = openMatch ? src.slice(i + openMatch[0].length).search(/<\/del\s*>/i) : -1;
+          if (openMatch && closeIdx !== -1) {
+            const inner = src.slice(i + openMatch[0].length, i + openMatch[0].length + closeIdx);
+            const closeEnd = src.indexOf('>', i + openMatch[0].length + closeIdx) + 1;
+            spans.push({ kind: 'html', text: normalizeSingleTildeText(inner) });
+            i = closeEnd > i ? closeEnd : i + openMatch[0].length;
+            continue;
+          }
+        } else {
+          const autoMatch = /^<[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>]*>/.exec(src.slice(i, i + 512));
+          if (autoMatch) { i += autoMatch[0].length; continue; }
+        }
+      }
+      if (ch === '~') {
+        let k = i;
+        while (k < n && src[k] === '~') k++;
+        const runLen = k - i;
+        if (runLen === 1 || runLen === 2) {
+          const prev = i > 0 ? src[i - 1] : '';
+          const next = k < n ? src[k] : '';
+          const allowCjk = runLen === 2;
+          const canOpen = !isSpace(next) && (!isPunct(next) || isSpace(prev) || isPunct(prev) || (allowCjk && isCjk(prev)));
+          const canClose = !isSpace(prev) && (!isPunct(prev) || isSpace(next) || isPunct(next) || (allowCjk && isCjk(next)));
+          let matchedIdx = -1;
+          if (canClose) {
+            for (let s = stack.length - 1; s >= 0; s--) {
+              if (stack[s].len === runLen && i > stack[s].bodyStart) { matchedIdx = s; break; }
+            }
+          }
+          if (matchedIdx !== -1) {
+            const opener = stack[matchedIdx];
+            stack.length = matchedIdx;
+            const inner = src.slice(opener.bodyStart, i);
+            spans.push({ kind: runLen === 1 ? 'single' : 'double', text: normalizeSingleTildeText(inner) });
+          } else if (canOpen) {
+            stack.push({ len: runLen, bodyStart: k });
+          }
+        }
+        i = k;
+        continue;
+      }
+      i++;
+    }
+    return spans;
+  }
+
+  function readMarkdownSourceForRoot(root) {
+    if (!root) return null;
+    try {
+      let fiber = fiberOf(root);
+      for (let depth = 0; fiber && depth < 8; depth++, fiber = fiber.return) {
+        if (typeof fiber.memoizedProps?.markdown === 'string') return fiber.memoizedProps.markdown;
+      }
+    } catch {
+      // 無視
+    }
+    return null;
+  }
+
+  function fixSingleTildeInRoot(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+    const dels = [...root.querySelectorAll('del')].filter((el) => !el.closest?.('code, pre'));
+    if (!dels.length) {
+      const prev = singleTildeCache.get(root);
+      if (prev) prev.applied = false;
+      return;
+    }
+    if (!isExtEnabled()) {
+      for (const del of dels) del.removeAttribute?.('data-agy-single-tilde');
+      const prev = singleTildeCache.get(root);
+      if (prev) prev.applied = false;
+      return;
+    }
+    const markdown = readMarkdownSourceForRoot(root);
+    if (typeof markdown !== 'string') return;
+    let cached = singleTildeCache.get(root);
+    if (cached && cached.markdown === markdown && cached.applied && cached.dels?.length === dels.length && dels.every((el, idx) => el === cached.dels[idx])) {
+      return;
+    }
+    if (!cached || cached.markdown !== markdown) {
+      cached = { markdown, spans: scanMarkdownDelSpans(markdown), dels: [], applied: false };
+      singleTildeCache.set(root, cached);
+    }
+    const spans = cached.spans;
+    if (!spans.length) {
+      for (const del of dels) del.removeAttribute?.('data-agy-single-tilde');
+      cached.dels = dels;
+      cached.applied = true;
+      return;
+    }
+    let cursor = 0;
+    const exactCount = spans.length === dels.length;
+    for (let idx = 0; idx < dels.length; idx++) {
+      const del = dels[idx];
+      const domText = normalizeSingleTildeText(del.textContent);
+      let matched = null;
+      for (let s = cursor; s < spans.length; s++) {
+        if (spans[s].text === domText) {
+          matched = spans[s];
+          cursor = s + 1;
+          break;
+        }
+      }
+      if (!matched && exactCount && cursor === idx) {
+        matched = spans[idx];
+        cursor = idx + 1;
+      }
+      if (matched?.kind === 'single') del.setAttribute?.('data-agy-single-tilde', '1');
+      else del.removeAttribute?.('data-agy-single-tilde');
+    }
+    cached.dels = dels;
+    cached.applied = true;
+  }
+
+  function fixSingleTildeInScope(scope = document) {
+    if (!scope || typeof scope.querySelectorAll !== 'function') return;
+    if (!isExtEnabled()) {
+      for (const del of scope.querySelectorAll('[data-agy-single-tilde]')) {
+        del.removeAttribute?.('data-agy-single-tilde');
+        const mdRoot = del.closest?.('[data-markdown-root]');
+        const prev = mdRoot && singleTildeCache.get(mdRoot);
+        if (prev) prev.applied = false;
+      }
+      return;
+    }
+    const rootsSet = new Set();
+    if (scope.matches?.('[data-markdown-root]')) rootsSet.add(scope);
+    for (const del of scope.querySelectorAll('[data-markdown-root] del')) {
+      const mdRoot = del.closest?.('[data-markdown-root]');
+      if (mdRoot) rootsSet.add(mdRoot);
+    }
+    for (const mdRoot of rootsSet) fixSingleTildeInRoot(mdRoot);
+  }
+
+  function queueSingleTildeRoot(target) {
+    if (!target) return;
+    pendingSingleTildeRoots.add(target);
+    if (singleTildeTimer !== null) return;
+    singleTildeTimer = setTimeout(() => {
+      singleTildeTimer = null;
+      const targets = [...pendingSingleTildeRoots];
+      pendingSingleTildeRoots.clear();
+      if (!isExtEnabled()) return;
+      for (const t of targets) {
+        if (t === document) fixSingleTildeInScope(document);
+        else if (t.isConnected !== false) fixSingleTildeInRoot(t);
+      }
+    }, 0);
+  }
+
+  const tildeObserver = new MutationObserver((records) => {
+    if (!isExtEnabled()) return;
+    for (const record of records) {
+      if (record.type !== 'childList') continue;
+      const mdRoot = record.target?.closest?.('[data-markdown-root]');
+      if (mdRoot) {
+        if (singleTildeCache.has(mdRoot)) {
+          queueSingleTildeRoot(mdRoot);
+        } else {
+          for (const node of record.addedNodes || []) {
+            if (node?.nodeType === 1 && (node.tagName === 'DEL' || node.querySelector?.('del'))) {
+              queueSingleTildeRoot(mdRoot);
+              break;
+            }
+          }
+        }
+      } else {
+        for (const node of record.addedNodes || []) {
+          if (node?.nodeType === 1 && (node.matches?.('[data-markdown-root]') || node.querySelector?.('[data-markdown-root] del'))) {
+            queueSingleTildeRoot(node.matches?.('[data-markdown-root]') ? node : document);
+            break;
+          }
+        }
+      }
+    }
+  });
+  if (document.body) {
+    tildeObserver.observe(document.body, { childList: true, subtree: true });
+  }
+  new MutationObserver(() => fixSingleTildeInScope(document)).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: [ENABLED_ATTR]
+  });
+  fixSingleTildeInScope(document);
 })();

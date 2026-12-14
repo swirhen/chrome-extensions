@@ -49,6 +49,13 @@ Antigravity Web（`https://antigravity.google.com/` / 実体アプリ `https://a
 - **長文貼り付けの添付化**（`pasteAsFile` / `pasteAsFileThreshold`、既定オフ・2,000 文字）: `page_actions.js` が capture の `paste` を受け、入力欄の `inputBoxRef.current.attachFiles()` に `pasted-N.txt` を渡す。1MB 超・添付 5 個以上・モデルが `text/plain` 非対応・Ctrl+Shift+V のときは変換しない。合成イベント（`isTrusted` が false）は無視するので、下書きの復元とはぶつからない。
 - **会話の目次を常に表示**（`keepTurnOutline`、既定オン）: アプリは左余白が 40px 未満だと `[data-testid="conversation-navigator"]` に `.invisible` と `aria-hidden` を付ける。CSS で表示に戻し、`aria-hidden` は `syncTurnOutline()` が外す。本家のように `--conversation-nav-reserve` で余白を広げると、アプリの判定と行き来して点滅するおそれがあるため、レイアウトは動かさない。この状態ではアプリのホバーカードが開かないので、`page_actions.js` が `title` に発言の冒頭を入れる。
 
+### 本家から取り込んだ機能（2026-12-14、v2.20.6 / v2.21.0-beta.8 追従）
+- **単一チルダ（`~`）取り消し線の修正**（#618）: `page_actions.js`（MAIN world）が React Fiber から元の Markdown を読み、`scanMarkdownDelSpans` で単一チルダ由来の `<del>` に `data-agy-single-tilde="1"` を付与。`content.css` で取り消し線を外し前後に `~` を補う。
+- **日本語辞書（`i18n_ja.js`）追従**: 本家 `v2.21.0-beta.8` の `wave4.mjs` 追加分（`Steer` / `Sending…` / `Reply sent` 等）を取り込み。
+- **下書き保存の堅牢化**（#516, #580, #606）: 上限超過時に既存下書きを削除しない保護、送信直後の同一内容再保存ガード、非同期復元レースの世代番号ガードを追加。
+- **タスク進捗の並列ツール・ターン境界修正**（#576）: `telemetry_bridge.js` で並列実行中ツールが `waiting-model` に隠れないよう修正し、`content.js` で会話切替時に経過/所要タイマーをリセット。
+- **インジケータ数値のガタつき防止・フォント統一**（#596, #601）: `content.css` で `tabular-nums` と `font-family: inherit` を統一。
+
 ---
 
 ## 2. ファイル構成

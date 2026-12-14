@@ -101,7 +101,9 @@
   const DRAFT_RESTORE_DELAY_MS = 1000;
   // このページ表示中に、復元するかどうかの判断を終えた範囲
   const settledDraftScopes = new Set();
-  let draftEmptyScope = '';
+  let draftWriteSeq = 0;
+  let draftLastSent = { scope: '', text: '', at: 0 };
+  let lastTelemetryConvId = '';
   let draftEmptySince = 0;
   let draftRestoring = false;
   let draftSaveTimer = null;
@@ -147,6 +149,7 @@
       else root.removeAttribute(attr);
     };
 
+    setFlag('data-agy-web-enabled', true);
     setFlag('data-agy-web-compact', settings.compactLayout);
     setFlag('data-agy-web-bubble', settings.userBubbleEnabled);
     setFlag('data-agy-web-keep-outline', settings.keepTurnOutline);
@@ -527,9 +530,11 @@
   }
 
   function writeDraft(scope, text) {
+    if (text && text.length > DRAFT_MAX_CHARS) return;
+    draftWriteSeq += 1;
     const key = DRAFT_PREFIX + scope;
     try {
-      const op = text && text.length <= DRAFT_MAX_CHARS
+      const op = text
         ? chrome.storage.local.set({ [key]: { text, at: Date.now() } })
         : chrome.storage.local.remove(key);
       op.catch(() => {});
@@ -554,14 +559,21 @@
     draftSaveTimer = setTimeout(() => {
       draftSaveTimer = null;
       const editor = findMainEditor();
-      if (editor && draftsEnabled() && currentDraftScope() === scope) writeDraft(scope, readEditorText(editor));
+      if (!editor || !draftsEnabled() || currentDraftScope() !== scope) return;
+      const text = readEditorText(editor);
+      if (text && draftLastSent.scope === scope && draftLastSent.text === text && Date.now() - draftLastSent.at < 5000) return;
+      writeDraft(scope, text);
     }, DRAFT_SAVE_DELAY_MS);
   }
 
   // 送信すると入力欄が空になる（新規会話では会話の画面に移る）ので、それを見届けてから消す
   function watchDraftSend() {
     if (!draftsEnabled()) return;
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = null;
     const scope = currentDraftScope();
+    const editorAtSend = findMainEditor();
+    const sentText = editorAtSend ? readEditorText(editorAtSend) : '';
     const startedAt = Date.now();
     clearInterval(draftSendTimer);
     draftSendTimer = setInterval(() => {
@@ -570,7 +582,10 @@
       const sent = now === scope
         ? Boolean(editor) && !readEditorText(editor)
         : scope === 'home' && now.startsWith('conv:');
-      if (sent) writeDraft(scope, '');
+      if (sent) {
+        if (sentText) draftLastSent = { scope, text: sentText, at: Date.now() };
+        writeDraft(scope, '');
+      }
       if (sent || now !== scope || Date.now() - startedAt > 5000) {
         clearInterval(draftSendTimer);
         draftSendTimer = null;
@@ -588,10 +603,11 @@
   }
 
   async function restoreDraft(scope, editor) {
+    const seq = draftWriteSeq;
     const key = DRAFT_PREFIX + scope;
     const saved = (await chrome.storage.local.get(key))[key];
     if (!saved?.text || !(Date.now() - Number(saved.at) < DRAFT_TTL_MS)) return;
-    const stillEmpty = () => editor.isConnected && currentDraftScope() === scope && !readEditorText(editor);
+    const stillEmpty = () => draftWriteSeq === seq && editor.isConnected && currentDraftScope() === scope && !readEditorText(editor);
     if (!stillEmpty()) return;
 
     editor.focus({ preventScroll: true });
@@ -660,7 +676,7 @@
   }, true);
   document.addEventListener('click', (e) => {
     const btn = e.target instanceof Element ? e.target.closest('[data-testid="agent-input-box"] button') : null;
-    if (btn && /send|送信/i.test(`${btn.getAttribute('aria-label') || ''} ${btn.dataset.testid || ''}`)) watchDraftSend();
+    if (btn && /send|submit|送信/i.test(`${btn.getAttribute('aria-label') || ''} ${btn.dataset.testid || ''}`)) watchDraftSend();
   }, true);
   window.addEventListener('pagehide', flushDraft);
   document.addEventListener('visibilitychange', () => {
@@ -2164,6 +2180,13 @@
     if (e.data.source !== TELEMETRY_SOURCE) return;
     const payload = e.data.payload;
     if (!payload || typeof payload !== 'object') return;
+    const convId = String(payload.conversationId || '');
+    if (convId && convId !== lastTelemetryConvId) {
+      lastTelemetryConvId = convId;
+      localRunStartedAt = 0;
+      localRunEndedAt = 0;
+      stallNotifiedFor = 0;
+    }
     latestTelemetry = payload;
     checkRunningState();
     renderTelemetryBar();

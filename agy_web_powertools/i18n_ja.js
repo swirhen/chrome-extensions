@@ -1950,7 +1950,15 @@ globalThis.AGY_WEB_JA_DICT = {
   "Good to see you": "また会えて嬉しいです",
   "Good to see you, $1. What's next?": "また会えて嬉しいです、$1 さん。次は何をしますか？",
   "Hey $1, what should we build today?": "こんにちは、$1 さん。今日は何を作りましょうか？",
-  "Good to see you, $1": "また会えて嬉しいです、$1 さん"
+  "Good to see you, $1": "また会えて嬉しいです、$1 さん",
+  "Steer": "割り込み",
+  "Steer or reply while running...": "実行中に割り込むか返信…",
+  "Queued for next step": "次のステップに追加しました",
+  "Waiting for reply": "返信待ち",
+  "Sending…": "送信中…",
+  "Reply sent": "返信を送信しました",
+  "Failed to send message": "メッセージを送信できませんでした",
+  "accounts": "アカウント"
 };
 
 // 数や名前が入る文言: [正規表現, 訳文のテンプレート, フラグ]

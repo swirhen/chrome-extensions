@@ -78,6 +78,14 @@ html[data-agy-web-code-font="1"] :is(code, pre, kbd, samp) {
   font-family: var(--agy-web-code-font), monospace !important;
 }
 
+[data-markdown-root] del[data-agy-single-tilde="1"] {
+  text-decoration: none !important;
+}
+[data-markdown-root] del[data-agy-single-tilde="1"]::before,
+[data-markdown-root] del[data-agy-single-tilde="1"]::after {
+  content: "~";
+}
+
 /* 6. 入力欄モデル選択横インジケータ＆ポップアップ */
 .surface-composer-card :has(> .agy-web-composer-widgets) {
   flex-wrap: nowrap !important;
@@ -101,6 +109,7 @@ html[data-agy-web-code-font="1"] :is(code, pre, kbd, samp) {
   border: 1px solid transparent;
   background: transparent;
   color: var(--muted-foreground, #a1a1aa);
+  font-family: inherit;
   font-size: 12px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -109,6 +118,9 @@ html[data-agy-web-code-font="1"] :is(code, pre, kbd, samp) {
   position: relative;
   z-index: 2;
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.agy-web-widget-btn > span {
+  font-variant-numeric: tabular-nums;
 }
 .agy-web-widget-btn.is-compact {
   padding: 0 5px;
@@ -142,7 +154,7 @@ html[data-agy-web-code-font="1"] :is(code, pre, kbd, samp) {
   color: var(--popover-foreground, var(--foreground, #f4f4f5));
   border: 1px solid color-mix(in srgb, var(--border, #3f3f46) 85%, transparent);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: inherit;
   font-size: 12px;
   line-height: 1.45;
   box-sizing: border-box;
@@ -645,7 +657,7 @@ html[data-agy-web-code-font="1"] :is(code, pre, kbd, samp) {
   color: var(--popover-foreground, var(--foreground, #f4f4f5));
   border: 1px solid color-mix(in srgb, var(--border, #3f3f46) 85%, transparent);
   box-shadow: 0 16px 42px rgba(0, 0, 0, 0.5);
-  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: inherit;
   font-size: 12px;
   line-height: 1.45;
   overflow: hidden;

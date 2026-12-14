@@ -360,6 +360,9 @@
         if (hasThinking && !hasResponse) {
           return { isRunning: true, phase: 'thinking', phaseDetail: 'thinking' };
         }
+        if (activeTool) {
+          return { isRunning: true, phase: 'tool', phaseDetail: activeTool };
+        }
         return { isRunning: true, phase: 'thinking', phaseDetail: 'waiting-model' };
       }
       if (lastCase === 'errorMessage') {
@@ -475,10 +478,15 @@
     const phaseInfo = resolveProgressPhase(s, slice, taskSteps, activeTool);
     if (!taskSteps && toolCalls.length === 0 && !phaseInfo.isRunning && phaseInfo.phase === 'idle') return null;
 
+    const toolNames = toolCalls.slice(-30).map((t) => t.name);
+    if (activeTool && !toolNames.includes(activeTool)) {
+      toolNames.unshift(activeTool);
+    }
+
     return {
       steps: taskSteps || [],
       toolCount: toolCalls.length,
-      toolNames: toolCalls.slice(-30).map((t) => t.name),
+      toolNames,
       activeTool,
       turnStartedAt,
       turnLastAt,
