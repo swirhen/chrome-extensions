@@ -15,6 +15,8 @@
     pasteAsFile: false,
     pasteAsFileThreshold: 2000,
     keepTurnOutline: true,
+    keepOverviewOpen: false,
+    sidebarRunningGroup: false,
     composerQuotaHalo: false,
     composerQuotaHaloWindow: 'auto',
     showTelemetryBar: true,
@@ -25,6 +27,7 @@
     mutedIndicators: false,
     themePreset: 'default',
     uiFont: '',
+    uiFontWeight: 0,
     codeFont: '',
     customCss: ''
   };

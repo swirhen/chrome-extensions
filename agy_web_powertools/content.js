@@ -153,6 +153,7 @@
     setFlag('data-agy-web-compact', settings.compactLayout);
     setFlag('data-agy-web-bubble', settings.userBubbleEnabled);
     setFlag('data-agy-web-keep-outline', settings.keepTurnOutline);
+    setFlag('data-agy-web-keep-overview', settings.keepOverviewOpen);
     // 貼り付けの変換は page_actions.js（MAIN world）が行うので、しきい値を属性で渡す
     if (active && settings.pasteAsFile) {
       root.setAttribute('data-agy-web-paste-file', String(Number(settings.pasteAsFileThreshold) || 2000));
@@ -185,6 +186,12 @@
 
     if (active && codeFont) root.style.setProperty('--agy-web-code-font', `"${codeFont}"`);
     else root.style.removeProperty('--agy-web-code-font');
+
+    const fontWeight = Number(settings.uiFontWeight) || 0;
+    const validWeight = active && [300, 400, 500, 600, 700].includes(fontWeight);
+    setFlag('data-agy-web-font-weight', validWeight);
+    if (validWeight) root.style.setProperty('--agy-web-font-weight', String(fontWeight));
+    else root.style.removeProperty('--agy-web-font-weight');
 
     let styleEl = document.getElementById(STYLE_ID);
     if (!active) {
@@ -1397,6 +1404,62 @@
     }
   }
 
+  const SIDEBAR_RUNNING_ID = 'agy-web-sidebar-running';
+
+  function renderSidebarRunningGroup() {
+    if (IS_WRAPPER_TOP || !document.body) return;
+    const existing = document.getElementById(SIDEBAR_RUNNING_ID);
+    if (!settings.enabled || !settings.sidebarRunningGroup) {
+      if (existing) existing.remove();
+      return;
+    }
+    const convList = document.querySelector('[data-testid="conversation-list-sidebar"]');
+    if (!convList || !convList.parentElement) {
+      if (existing) existing.remove();
+      return;
+    }
+    const act = latestTelemetry?.sidebarActivity;
+    const running = Array.isArray(act?.running) ? act.running : [];
+    const unread = Array.isArray(act?.unread) ? act.unread : [];
+    const items = [...running, ...unread];
+    if (items.length === 0) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    let root = existing;
+    if (!root || root.parentElement !== convList.parentElement) {
+      if (root) root.remove();
+      root = document.createElement('div');
+      root.id = SIDEBAR_RUNNING_ID;
+      root.setAttribute('data-agy-web-no-i18n', '1');
+      convList.parentElement.insertBefore(root, convList);
+    }
+
+    const labelFor = (st) => (
+      st === 'waiting' ? '承認待ち'
+        : st === 'stopping' ? '停止中'
+          : st === 'unread' ? '未読'
+            : '実行中'
+    );
+    const activeCid = String(latestTelemetry?.conversationId || '');
+    const rowsHtml = items.map((it) => {
+      const cls = it.id === activeCid ? ' is-current' : '';
+      return `<a class="agy-sb-run-row${cls}" href="/c/${encodeURIComponent(it.id)}" data-agy-sb-cid="${escapeHtml(it.id)}" title="${escapeHtml(it.title)}">` +
+        `<span class="agy-sb-run-dot is-${escapeHtml(it.status)}"></span>` +
+        `<span class="agy-sb-run-title">${escapeHtml(it.title)}</span>` +
+        `<span class="agy-sb-run-state">${labelFor(it.status)}</span>` +
+        `</a>`;
+    }).join('');
+
+    const html = `<div class="agy-sb-run-head"><span>実行中 / 未読</span><span class="agy-sb-run-badge">${items.length}</span></div>` +
+      `<div class="agy-sb-run-list">${rowsHtml}</div>`;
+    if (root.dataset.agySig !== html) {
+      root.dataset.agySig = html;
+      root.innerHTML = html;
+    }
+  }
+
   setInterval(() => {
     if (IS_WRAPPER_TOP || document.hidden) return;
     const el = document.getElementById('agy-web-overview-elapsed');
@@ -1523,6 +1586,12 @@
           `</div>`
         : '') +
       qpFontRow('uiFont', 'UI フォント', 'font ui') +
+      `<div class="agy-qp-setting-row" data-qp-search="ui フォント 太さ weight bold">` +
+      `<div class="agy-qp-row-text"><div class="agy-qp-row-title">UI フォントの太さ</div><div class="agy-qp-row-desc">文字全体の太さを調整します</div></div>` +
+      `<select class="agy-qp-select" data-qp-select="uiFontWeight">` +
+      [[0, 'デフォルト'], [300, '細め (300)'], [400, '標準 (400)'], [500, 'やや太め (500)'], [600, 'セミボールド (600)'], [700, '太字 (700)']].map(([v, label]) =>
+        `<option value="${v}"${(Number(settings.uiFontWeight) || 0) === v ? ' selected' : ''}>${label}</option>`).join('') +
+      `</select></div>` +
       qpFontRow('codeFont', 'コードフォント', 'font code monospace') +
       `<datalist id="agy-web-font-list">${fontListHtml}</datalist>` +
       `</div></div>` +
@@ -1542,6 +1611,8 @@
         : '') +
       qpSwitchRow('showOverviewProgress', '概要パネルにタスク進捗を表示', '右側パネル下部にタスク進捗・実行状態を表示します', 'overview progress タスク進捗') +
       qpSwitchRow('showOverviewQuota', '概要パネルにクォータを表示', '右側パネル下部に残りクォータを表示します', 'overview quota クォータ') +
+      qpSwitchRow('keepOverviewOpen', '会話切替時に概要パネルを維持', '別会話へ移動しても概要パネルを閉じないようにします（狭幅時は除く）', 'overview keep open 維持') +
+      qpSwitchRow('sidebarRunningGroup', 'サイドバーに実行中/未読グループ', '実行中・承認待ち・未読の会話を上部にまとめて表示します', 'sidebar running unread 実行中 未読') +
       qpSwitchRow('compactIndicators', 'インジケータ縮小表示', '数値ラベルを隠してリングアイコンのみ表示します', 'compact icons') +
       qpSwitchRow('mutedIndicators', 'インジケータ静謐グレー表示', '緑/黄/赤の色分けをオフにしてモノクロにします', 'muted gray') +
       `</div></div>` +
@@ -1955,6 +2026,20 @@
   document.addEventListener('click', (e) => {
     const target = e.target;
     if (!(target instanceof Element)) return;
+    const sbLink = target.closest(`#${SIDEBAR_RUNNING_ID} a[data-agy-sb-cid]`);
+    if (sbLink) {
+      const cid = sbLink.getAttribute('data-agy-sb-cid') || '';
+      if (cid) {
+        const nativeLink = Array.from(document.querySelectorAll('[data-testid="conversation-list-sidebar"] a[href^="/c/"]'))
+          .find((a) => (a.getAttribute('href') || '').includes(cid));
+        if (nativeLink) {
+          e.preventDefault();
+          nativeLink.click();
+        }
+      }
+      return;
+    }
+
     const quickTrigger = target.closest(`#${QUICK_TRIGGER_ID}`);
     const widgetBtn = target.closest('.agy-web-widget-btn[data-agy-widget]');
     if (quickTrigger || widgetBtn) {
@@ -2096,7 +2181,10 @@
     }
     if (target.matches('select[data-qp-select]')) {
       const key = target.getAttribute('data-qp-select');
-      if (key) void CFG.saveSettings({ [key]: target.value });
+      if (key) {
+        const val = key === 'uiFontWeight' ? (Number(target.value) || 0) : target.value;
+        void CFG.saveSettings({ [key]: val });
+      }
       return;
     }
     if (target.matches('[data-qp-range]')) {
@@ -2191,6 +2279,7 @@
     checkRunningState();
     renderTelemetryBar();
     renderOverviewWidgets();
+    renderSidebarRunningGroup();
     ensureTitlebarQuickButton();
   });
 
@@ -2204,6 +2293,7 @@
     syncAttributesAndStyle();
     renderTelemetryBar();
     renderOverviewWidgets();
+    renderSidebarRunningGroup();
     ensureTitlebarQuickButton();
     scheduleScan();
   });
@@ -2215,6 +2305,7 @@
     syncAttributesAndStyle();
     renderTelemetryBar();
     renderOverviewWidgets();
+    renderSidebarRunningGroup();
     ensureTitlebarQuickButton();
     scheduleScan();
 

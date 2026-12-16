@@ -55,6 +55,11 @@ Antigravity Web（`https://antigravity.google.com/` / 実体アプリ `https://a
 - **下書き保存の堅牢化**（#516, #580, #606）: 上限超過時に既存下書きを削除しない保護、送信直後の同一内容再保存ガード、非同期復元レースの世代番号ガードを追加。
 - **タスク進捗の並列ツール・ターン境界修正**（#576）: `telemetry_bridge.js` で並列実行中ツールが `waiting-model` に隠れないよう修正し、`content.js` で会話切替時に経過/所要タイマーをリセット。
 - **インジケータ数値のガタつき防止・フォント統一**（#596, #601）: `content.css` で `tabular-nums` と `font-family: inherit` を統一。
+- **2026-12-16 追従・修正**:
+  - 概要パネルのタスク進捗上の二重境界線を修正（`#agy-web-overview-root .agy-ov-section:first-child` の `border-top` を除去）。
+  - **サイドバー「実行中 / 未読」グループ表示**（`sidebarRunningGroup`、既定オフ）: `telemetry_bridge.js` が Redux の `trajectorySummaries` から実行中・承認待ち・未読会話を抽出し、`content.js` が `[data-testid="conversation-list-sidebar"]` 上部に表示。
+  - **概要パネルの展開維持**（`keepOverviewOpen`、既定オフ、PR #654/#664 の狭幅ガード付き）: `page_actions.js` が会話切替時に概要パネルの開閉状態を引き継ぐ（`presentation === 'dropdown'` または `breakpoint === 'small'` の狭幅時は自動で開かない）。
+  - **UI フォントの太さ調整**（`uiFontWeight`、既定 `0`）と本家 `v2.21.0-beta.11` の `ja.mjs` 差分を取り込み。
 
 ---
 

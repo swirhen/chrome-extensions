@@ -360,15 +360,18 @@ html[data-agy-web-code-font="1"] :is(code, pre, kbd, samp) {
 
 /* 7. 概要パネル下部（タスク進捗＋クォータ） */
 #agy-web-overview-root {
-  margin-top: 6px;
+  margin-top: 0;
   display: flex;
   flex-direction: column;
-  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: inherit;
   color: var(--foreground, #f4f4f5);
 }
 #agy-web-overview-root .agy-ov-section {
   border-top: 1px solid color-mix(in srgb, var(--border, #3f3f46) 65%, transparent);
   padding: 10px 12px;
+}
+#agy-web-overview-root .agy-ov-section:first-child {
+  border-top: none;
 }
 #agy-web-overview-root .agy-ov-head {
   display: flex;
@@ -966,4 +969,85 @@ html[data-agy-web-keep-outline="1"] [data-testid="conversation-navigator"].invis
 }
 #agy-web-quick-popover .agy-qp-action-btn[aria-disabled="true"] {
   cursor: default;
+}
+
+/* 8. UI フォントの太さ */
+html[data-agy-web-font-weight="1"] {
+  --agy-fw-light: max(100, calc(var(--agy-web-font-weight) - 100));
+  --agy-fw-normal: var(--agy-web-font-weight);
+  --agy-fw-medium: min(900, calc(var(--agy-web-font-weight) + 100));
+  --agy-fw-semibold: min(900, calc(var(--agy-web-font-weight) + 200));
+  --agy-fw-bold: min(900, calc(var(--agy-web-font-weight) + 300));
+}
+html[data-agy-web-font-weight="1"] :where(body, .font-normal) { font-weight: var(--agy-fw-normal); }
+html[data-agy-web-font-weight="1"] :where(.font-light) { font-weight: var(--agy-fw-light); }
+html[data-agy-web-font-weight="1"] :where(.font-medium) { font-weight: var(--agy-fw-medium); }
+html[data-agy-web-font-weight="1"] :where(.font-semibold) { font-weight: var(--agy-fw-semibold); }
+html[data-agy-web-font-weight="1"] :where(b, strong, .font-bold, h1, h2, h3, h4, h5, h6) { font-weight: var(--agy-fw-bold); }
+
+/* 9. サイドバー 実行中 / 未読グループ */
+#agy-web-sidebar-running {
+  margin: 4px 8px 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sidebar-accent, var(--muted, #27272a)) 45%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sidebar-border, var(--border, #3f3f46)) 65%, transparent);
+  font-size: 12px;
+}
+#agy-web-sidebar-running .agy-sb-run-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-foreground, #a1a1aa);
+}
+#agy-web-sidebar-running .agy-sb-run-badge {
+  padding: 0 6px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--muted, #27272a) 90%, transparent);
+}
+#agy-web-sidebar-running .agy-sb-run-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#agy-web-sidebar-running .agy-sb-run-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  color: var(--sidebar-foreground, var(--foreground, #f4f4f5));
+  text-decoration: none;
+  cursor: pointer;
+}
+#agy-web-sidebar-running .agy-sb-run-row:hover,
+#agy-web-sidebar-running .agy-sb-run-row.is-current {
+  background: color-mix(in srgb, var(--sidebar-accent, var(--accent, #3f3f46)) 85%, transparent);
+}
+#agy-web-sidebar-running .agy-sb-run-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  background: #4ade80;
+}
+#agy-web-sidebar-running .agy-sb-run-dot.is-waiting { background: #f59e0b; }
+#agy-web-sidebar-running .agy-sb-run-dot.is-stopping { background: #fb923c; }
+#agy-web-sidebar-running .agy-sb-run-dot.is-unread { background: #60a5fa; }
+#agy-web-sidebar-running .agy-sb-run-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#agy-web-sidebar-running .agy-sb-run-state {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--muted-foreground, #a1a1aa);
 }

@@ -14,6 +14,8 @@
     'draftPersistence',
     'pasteAsFile',
     'keepTurnOutline',
+    'keepOverviewOpen',
+    'sidebarRunningGroup',
     'composerQuotaHalo',
     'showTelemetryBar',
     'showOverviewProgress',
@@ -32,6 +34,7 @@
   const bubbleColorRowEl = document.getElementById('bubbleColorRow');
   const bubbleColorEl = document.getElementById('userBubbleCustomColor');
   const uiFontEl = document.getElementById('uiFont');
+  const uiFontWeightEl = document.getElementById('uiFontWeight');
   const codeFontEl = document.getElementById('codeFont');
   const customCssEl = document.getElementById('customCss');
   const fontListEl = document.getElementById('fontList');
@@ -106,6 +109,7 @@
 
     // フォントは即保存なので、クイック概要など他の画面での変更も反映する
     if (document.activeElement !== uiFontEl) uiFontEl.value = s.uiFont || '';
+    if (uiFontWeightEl) uiFontWeightEl.value = String(s.uiFontWeight || 0);
     if (document.activeElement !== codeFontEl) codeFontEl.value = s.codeFont || '';
     // カスタム CSS は保存ボタン式なので、編集途中の内容を上書きしない
     if (!skipTextFields && document.activeElement !== customCssEl) {
@@ -211,6 +215,11 @@
     for (const [el, key] of [[uiFontEl, 'uiFont'], [codeFontEl, 'codeFont']]) {
       el.addEventListener('change', () => {
         void saveQuickPatch({ [key]: el.value.trim() });
+      });
+    }
+    if (uiFontWeightEl) {
+      uiFontWeightEl.addEventListener('change', () => {
+        void saveQuickPatch({ uiFontWeight: Number(uiFontWeightEl.value) || 0 });
       });
     }
 

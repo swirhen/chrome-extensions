@@ -642,4 +642,50 @@
     attributeFilter: [ENABLED_ATTR]
   });
   fixSingleTildeInScope(document);
+  // ---- 5. 会話切替時に概要パネルの展開を維持（狭幅オーバーレイ防止、#654） ----
+  const KEEP_OVERVIEW_ATTR = 'data-agy-web-keep-overview';
+  let overviewSnapshot = { id: '', open: false };
+
+  function syncKeepOverview() {
+    const panel = findContextValue(
+      findAnchor() || document.querySelector('[data-testid="overview-panel"]'),
+      (v) => v?.cascadeId && typeof v.togglePanel === 'function' && typeof v.setOverlayOpen === 'function'
+    );
+    if (!panel) return;
+    if (!document.documentElement.hasAttribute(KEEP_OVERVIEW_ATTR)) {
+      overviewSnapshot = { id: panel.cascadeId, open: Boolean(panel.isPanelVisible) };
+      return;
+    }
+    if (overviewSnapshot.id && overviewSnapshot.id !== panel.cascadeId) {
+      if (overviewSnapshot.open && !panel.isPanelVisible) {
+        if (panel.presentation !== 'dropdown' && panel.breakpoint !== 'small') {
+          try {
+            panel.togglePanel();
+          } catch {
+            // 無視
+          }
+        }
+      }
+    }
+    overviewSnapshot = { id: panel.cascadeId, open: Boolean(panel.isPanelVisible) };
+  }
+
+  setInterval(() => {
+    if (document.hidden) return;
+    try {
+      syncKeepOverview();
+    } catch {
+      // 無視
+    }
+  }, 800);
+  window.addEventListener('popstate', () => {
+    setTimeout(syncKeepOverview, 250);
+  });
+  document.addEventListener('click', (e) => {
+    const t = e.target instanceof Element ? e.target.closest('a[href^="/c/"]') : null;
+    if (t) {
+      setTimeout(syncKeepOverview, 250);
+      setTimeout(syncKeepOverview, 800);
+    }
+  }, true);
 })();

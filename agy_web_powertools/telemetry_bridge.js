@@ -884,6 +884,7 @@
     }
 
     const title = (document.title || 'Antigravity').replace(/^\(\d+\)\s+/, '');
+    const sidebarActivity = extractSidebarActivity(conversationId);
     window.postMessage({
       source: SOURCE_TAG,
       payload: {
@@ -895,9 +896,48 @@
         progress: scanned.progress,
         liveTokPerSec,
         quotas: scanned.quotas,
-        quotaSummary: quotaSummaryCache
+        quotaSummary: quotaSummaryCache,
+        sidebarActivity
       }
     }, '*');
+  }
+
+  function extractSidebarActivity(activeId) {
+    if (!reduxStoreRef || typeof reduxStoreRef.getState !== 'function') return { running: [], unread: [] };
+    try {
+      const s = reduxStoreRef.getState();
+      const summaries = s?.trajectorySummaries?.summaries;
+      if (!summaries || typeof summaries !== 'object') return { running: [], unread: [] };
+      const running = [];
+      const unread = [];
+      for (const [id, summary] of Object.entries(summaries)) {
+        if (!id || !summary || summary.annotations?.archived || summary.killed) continue;
+        const meta = summary.trajectoryMetadata || {};
+        if (meta.parentTrajectoryId || summary.parentConversationId || summary.parentTrajectoryId) continue;
+        const st = Number(summary.status || 0);
+        const waiting = Array.isArray(summary.waitingSteps) && summary.waitingSteps.length > 0;
+        const isRunning = st === 2 || st === 3 || st === 4 || waiting || Boolean(summary.hasRunningSubagents || summary.hasActiveChildren);
+        const title = String(summary.annotations?.title || summary.summary || id).trim() || id;
+        const sec = Number(summary.lastModifiedTime?.seconds || meta.createdAt?.seconds || summary.createdTime?.seconds || 0);
+        const updatedAtMs = sec > 0 ? sec * 1000 : 0;
+        if (isRunning) {
+          const status = waiting || st === 4 ? 'waiting' : st === 3 ? 'stopping' : 'running';
+          running.push({ id, title, status, updatedAtMs });
+        } else if (!summary.notFullyIdle) {
+          const markedAsUnread = Boolean(summary.annotations?.markedAsUnread);
+          const modified = Number(summary.lastModifiedTime?.seconds || 0);
+          const viewed = Number(summary.annotations?.lastUserViewTime?.seconds || 0);
+          if (markedAsUnread || (id !== activeId && modified > 0 && viewed > 0 && modified > viewed)) {
+            unread.push({ id, title, status: 'unread', updatedAtMs });
+          }
+        }
+      }
+      running.sort((a, b) => (b.updatedAtMs - a.updatedAtMs) || a.id.localeCompare(b.id));
+      unread.sort((a, b) => (b.updatedAtMs - a.updatedAtMs) || a.id.localeCompare(b.id));
+      return { running: running.slice(0, 20), unread: unread.slice(0, 20) };
+    } catch {
+      return { running: [], unread: [] };
+    }
   }
 
   setInterval(collectAndEmit, POLL_MS);

@@ -364,6 +364,20 @@
           </div>
           <input type="text" id="uiFont" list="fontList" autocomplete="off" placeholder="デフォルト">
         </div>
+        <div class="setting-row" data-search="ui フォント 太さ weight bold">
+          <div class="row-text">
+            <div class="row-title">UI フォントの太さ</div>
+            <div class="row-desc">文字全体の太さを調整します</div>
+          </div>
+          <select id="uiFontWeight">
+            <option value="0">デフォルト</option>
+            <option value="300">細め (300)</option>
+            <option value="400">標準 (400)</option>
+            <option value="500">やや太め (500)</option>
+            <option value="600">セミボールド (600)</option>
+            <option value="700">太字 (700)</option>
+          </select>
+        </div>
         <div class="setting-row" data-search="コードフォント code font monospace">
           <div class="row-text">
             <div class="row-title">コードフォント</div>
@@ -416,6 +430,20 @@
             <div class="row-desc">右側の概要パネル下部に残りクォータを表示します</div>
           </div>
           <label class="switch"><input type="checkbox" id="showOverviewQuota"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="概要パネル 展開 維持 overview keep open">
+          <div class="row-text">
+            <div class="row-title">会話切替時に概要パネルの展開を維持</div>
+            <div class="row-desc">概要パネルを開いたまま別会話へ移動しても自動で閉じないようにします（狭幅時は除く）</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="keepOverviewOpen"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" data-search="サイドバー 実行中 未読 グループ sidebar running unread">
+          <div class="row-text">
+            <div class="row-title">サイドバーに実行中/未読グループを表示</div>
+            <div class="row-desc">実行中・承認待ち・未読の会話をサイドバー上部にまとめて表示します</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="sidebarRunningGroup"><span class="switch-track"></span></label>
         </div>
         <div class="setting-row" data-search="右上 クイック概要 ボタン titlebar">
           <div class="row-text">
