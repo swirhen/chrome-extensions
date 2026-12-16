@@ -21,12 +21,33 @@
 - **長文の貼り付けを添付ファイルに変換**（既定オフ）: 指定した文字数以上の貼り付けを `.txt` の添付に変換。Ctrl+Shift+V なら変換せずに貼り付け。
 - **会話の目次を常に表示**: 画面が狭いときも、左端の目次を隠さずに表示。
 
-## Chrome への読み込み手順
+## 導入手順
 
-1. Chrome で `chrome://extensions/` を開く。
-2. 右上の「デベロッパーモード」をオンにする。
-3. 「パッケージ化されていない拡張機能を読み込む」をクリックし、この `agy_web_powertools` フォルダを選択する。
-4. `https://antigravity.google.com/` を開き、Antigravity 画面右上のクイック概要、または拡張の設定ページ（ツールバーの拡張アイコンをクリックで開きます）から設定を切り替える。
+### ユーザー向け
+
+#### Chrome ウェブストアからインストール（推奨）
+
+1. [Agy Web Powertools - Chrome ウェブストア](https://chromewebstore.google.com/detail/agy-web-powertools/noaobjdbpbljgnehohaehlapdkbinpke) を開きます。
+2. 「Chrome に追加」をクリックしてインストールします。
+3. `https://antigravity.google.com/` を開き、Antigravity 画面右上のクイック概要、または拡張の設定ページ（ツールバーの拡張アイコンをクリックで開きます）から設定を切り替えます。
+
+#### GitHub Releases からインストール
+
+Chrome ウェブストアを使わずに手動で導入する場合は、[GitHub Releases](https://github.com/swirhen/chrome-extensions/releases) からインストールできます。
+
+1. [GitHub Releases](https://github.com/swirhen/chrome-extensions/releases) を開き、最新の `agy_web_powertools` リリースから `agy-web-powertools-<バージョン>.zip` をダウンロードします（`Source code (zip)` ではなく、Assets 内の拡張機能用 ZIP を選択してください）。
+2. ダウンロードした ZIP ファイルを任意のフォルダに展開します。
+3. Chrome で `chrome://extensions/` を開きます。
+4. 右上の「デベロッパーモード」をオンにします。
+5. 「パッケージ化されていない拡張機能を読み込む」をクリックし、展開したフォルダを選択します。
+6. `https://antigravity.google.com/` を開き、Antigravity 画面右上のクイック概要、または拡張の設定ページ（ツールバーの拡張アイコンをクリックで開きます）から設定を切り替えます。
+
+### 開発者向け（リポジトリから読み込む）
+
+1. このリポジトリをクローン（または更新）します。
+2. Chrome で `chrome://extensions/` を開き、右上の「デベロッパーモード」をオンにします。
+3. 「パッケージ化されていない拡張機能を読み込む」をクリックし、リポジトリ内の `agy_web_powertools` フォルダを選択します。
+4. コードを変更したあとは、`chrome://extensions/` で拡張機能を再読み込みし、開いている Antigravity Web タブもリロードして反映します。
 
 ## 注意事項
 
