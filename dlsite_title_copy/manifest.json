@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "DLsite Title Copy",
+  "version": "1.0.0",
+  "description": "DLsite の商品ページで「[販売日(YYMMDD)][サークル名or作者名] タイトル」をクリップボードにコピーするボタンをタイトル横に設置する",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.dlsite.com/*",
+        "https://dlsite.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+.dlsite-title-copy-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1e293b;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.dlsite-title-copy-btn:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.dlsite-title-copy-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.dlsite-title-copy-btn[data-state="copied"] {
+  background: #dcfce7;
+  border-color: #16a34a;
+  color: #166534;
+}
+
+.dlsite-title-copy-btn[data-state="error"] {
+  background: #fee2e2;
+  border-color: #dc2626;
+  color: #991b1b;
+}
