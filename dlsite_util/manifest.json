@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "DLsite Util",
+  "version": "1.0.0",
+  "description": "DLsite の商品情報をコピーするボタンと、保存した検索条件を選べるプルダウンを追加する",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.dlsite.com/*",
+        "https://dlsite.com/*"
+      ],
+      "js": [
+        "title_copy.js"
+      ],
+      "css": [
+        "title_copy.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.dlsite.com/maniax/*",
+        "https://dlsite.com/maniax/*"
+      ],
+      "js": [
+        "saved_search.js"
+      ],
+      "css": [
+        "saved_search.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

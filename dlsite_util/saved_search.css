@@ -1,0 +1,63 @@
+.dlsite-util-saved-search-active {
+  --dlsite-saved-search-width: clamp(140px, 11vw, 184px);
+}
+
+/* 新ヘッダー: 検索欄の右側に、プルダウンと左右の余白分の場所を空ける。 */
+html.dlsite-util-saved-search-active .header-search-area__box {
+  margin-right: calc(var(--dlsite-saved-search-width) + 20px) !important;
+}
+
+/* 旧ヘッダー: 検索欄は flex-grow で伸びるため、右マージンを増やして幅を詰める。 */
+html.dlsite-util-saved-search-active .globalSearch {
+  margin-right: calc(var(--dlsite-saved-search-width) + 20px) !important;
+}
+
+.dlsite-saved-search-select {
+  box-sizing: border-box;
+  width: var(--dlsite-saved-search-width, clamp(140px, 11vw, 184px));
+  min-width: 132px;
+  height: 36px;
+  margin: 0;
+  padding: 0 28px 0 10px;
+  border: 1px solid #ccc;
+  border-radius: 3px;
+  background-color: #f6f6f6;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%23555' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C%2Fsvg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 12px 8px;
+  color: #333;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.2;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.dlsite-saved-search-select--overlay {
+  position: fixed;
+  z-index: 1001;
+}
+
+.dlsite-saved-search-select:not(:disabled):hover {
+  border-color: #999;
+  background-color: #f0f0f0;
+}
+
+.dlsite-saved-search-select:not(:disabled):focus-visible {
+  outline: 2px solid #f58c00;
+  outline-offset: 1px;
+}
+
+.dlsite-saved-search-select:disabled {
+  opacity: 1;
+  color: #666;
+  -webkit-text-fill-color: #666;
+  cursor: default;
+}
