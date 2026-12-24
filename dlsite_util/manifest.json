@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "DLsite Util",
-  "version": "1.0.0",
-  "description": "DLsite の商品情報をコピーするボタンと、保存した検索条件を選べるプルダウンを追加する",
+  "version": "1.1.0",
+  "description": "DLsite の商品情報コピー、フォローリスト・保存検索のプルダウン、編集ページへのリンクを追加する",
   "content_scripts": [
     {
       "matches": [

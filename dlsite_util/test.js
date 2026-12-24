@@ -46,7 +46,9 @@ const {
   resolveSavedSearchUrl,
   normalizeGroups,
   EDIT_URL,
-  EDIT_LABEL
+  EDIT_LABEL,
+  FOLLOW_EDIT_URL,
+  FOLLOW_EDIT_LABEL
 } = savedSearch;
 
 assert.equal(normalizeSavedSearchText('  お気に入り\n 検索  '), 'お気に入り 検索');
@@ -113,5 +115,7 @@ assert.deepEqual(normalizeGroups({ data: [] }), []);
 
 assert.equal(EDIT_URL, 'https://www.dlsite.com/maniax/mypage/searchword');
 assert.equal(EDIT_LABEL, '保存した検索条件を編集…');
+assert.equal(FOLLOW_EDIT_URL, 'https://www.dlsite.com/maniax/mypage/followlist');
+assert.equal(FOLLOW_EDIT_LABEL, 'フォローリストを編集…');
 
 console.log('All tests passed.');

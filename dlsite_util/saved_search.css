@@ -1,28 +1,28 @@
-.dlsite-util-saved-search-active {
-  --dlsite-saved-search-width: clamp(140px, 11vw, 184px);
+html.dlsite-util-list-dropdowns-active {
+  --dlsite-util-list-reserve: 180px;
 }
 
-/* 新ヘッダー: 検索欄の右側に、プルダウンと左右の余白分の場所を空ける。 */
-html.dlsite-util-saved-search-active .header-search-area__box {
-  margin-right: calc(var(--dlsite-saved-search-width) + 20px) !important;
+/* 新ヘッダー: 検索欄の右側に、表示中のプルダウンと余白分の場所を空ける。 */
+html.dlsite-util-list-dropdowns-active .header-search-area__box {
+  margin-right: var(--dlsite-util-list-reserve) !important;
 }
 
 /* 旧ヘッダー: 検索欄は flex-grow で伸びるため、右マージンを増やして幅を詰める。 */
-html.dlsite-util-saved-search-active .globalSearch {
-  margin-right: calc(var(--dlsite-saved-search-width) + 20px) !important;
+html.dlsite-util-list-dropdowns-active .globalSearch {
+  margin-right: var(--dlsite-util-list-reserve) !important;
 }
 
-.dlsite-saved-search-select {
+.dlsite-util-select {
   box-sizing: border-box;
-  width: var(--dlsite-saved-search-width, clamp(140px, 11vw, 184px));
-  min-width: 132px;
+  width: var(--dlsite-util-select-width, 150px);
+  min-width: 0;
   height: 36px;
   margin: 0;
   padding: 0 28px 0 10px;
   border: 1px solid #ccc;
   border-radius: 3px;
   background-color: #f6f6f6;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%23555' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C%2Fsvg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%23555' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 9px center;
   background-size: 12px 8px;
@@ -40,24 +40,39 @@ html.dlsite-util-saved-search-active .globalSearch {
   -webkit-appearance: none;
 }
 
-.dlsite-saved-search-select--overlay {
+.dlsite-util-select--follow {
+  --dlsite-util-select-width: clamp(124px, 10vw, 172px);
+}
+
+.dlsite-util-select--search {
+  --dlsite-util-select-width: clamp(140px, 10vw, 172px);
+}
+
+.dlsite-util-select--overlay {
   position: fixed;
   z-index: 1001;
 }
 
-.dlsite-saved-search-select:not(:disabled):hover {
+.dlsite-util-select:not(:disabled):hover {
   border-color: #999;
   background-color: #f0f0f0;
 }
 
-.dlsite-saved-search-select:not(:disabled):focus-visible {
+.dlsite-util-select:not(:disabled):focus-visible {
   outline: 2px solid #f58c00;
   outline-offset: 1px;
 }
 
-.dlsite-saved-search-select:disabled {
+.dlsite-util-select:disabled {
   opacity: 1;
   color: #666;
   -webkit-text-fill-color: #666;
   cursor: default;
+}
+
+/* 狭い画面では検索欄が潰れないよう、フォローリストは隠す。 */
+@media (max-width: 1279px) {
+  .dlsite-util-select--follow {
+    display: none !important;
+  }
 }
